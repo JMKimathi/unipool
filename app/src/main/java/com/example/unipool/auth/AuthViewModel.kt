@@ -1,0 +1,187 @@
+package com.example.unipool.auth
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.unipool.driver.data.Driver
+import com.example.unipool.rider.data.Rider
+import com.example.unipool.utils.supabaseClient
+import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.providers.builtin.OTP
+import io.github.jan.supabase.postgrest.postgrest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+
+class AuthViewModel : ViewModel() {
+
+    private val _authUiState = MutableStateFlow<AuthUiState>(AuthUiState.Uninitialized)
+    val authUiState: StateFlow<AuthUiState> get() = _authUiState
+
+    private val _email = MutableStateFlow("")
+    val email: StateFlow<String> = _email
+
+    private val _password = MutableStateFlow("")
+    val password: StateFlow<String> = _password
+
+    private val _passwordVisibility = MutableStateFlow(false)
+    val passwordVisibility: StateFlow<Boolean> = _passwordVisibility
+
+    private val _phoneNumber = MutableStateFlow("")
+    val phoneNumber: StateFlow<String> = _phoneNumber
+
+    private val _otp = MutableStateFlow("")
+    val otp: StateFlow<String> = _otp
+
+    val togglePasswordVisibility: () -> Unit = {
+        _passwordVisibility.value = !_passwordVisibility.value
+    }
+
+    val onPasswordChange: (String) -> Unit = { newPassword ->
+        _password.value = newPassword
+    }
+    val onEmailChange: (String) -> Unit = { newEmail ->
+        _email.value = newEmail
+    }
+    val onPhoneNumberChange: (String) -> Unit = { newPhoneNumber ->
+        _phoneNumber.value = newPhoneNumber
+    }
+
+    val onOtpChange: (String) -> Unit = { newOtp ->
+        _otp.value = newOtp
+    }
+
+    //Store Driver Data
+    fun storeDriverData(driver: Driver) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["driver"].insert(driver)
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    //Sign up user with email and password
+    fun signUpUserWithEmailAndPassword(email: String, password: String, phoneNumber: Int) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.signUpWith(Email) {
+                    this.email = email
+                    this.password = password
+                    this.data = buildJsonObject {
+                        put("phoneNumber", JsonPrimitive(phoneNumber))
+                    }
+                }
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    //sign in user with email and password
+    fun signInUserWithEmailAndPassword(email: String, password: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.signInWith(Email) {
+                    this.email = email
+                    this.password = password
+                }
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    //sign in rider with otp
+    fun signUpUser(email: String, phoneNumber: Int) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.signInWith(OTP) {
+                    this.email = email
+                    this.data = buildJsonObject {
+                        put("phoneNumber", JsonPrimitive(phoneNumber))
+                    }
+                }
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    //Verify OTP
+    fun verifyOtp(email: String, otp: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.verifyEmailOtp(
+                    type = OtpType.Email.EMAIL,
+                    email = email,
+                    token = otp
+                )
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    // sign up rider with OTP
+    fun signInUser(email: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.signInWith(OTP) {
+                    this.email = email
+                }
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    //Sign out user
+    fun signOutUser() {
+        viewModelScope.launch {
+            try {
+                supabaseClient.auth.signOut()
+                _authUiState.value = AuthUiState.Success
+            } catch (e: Exception) {
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
+                mapErrorMessage(e.message)
+            }
+        }
+    }
+
+    private fun mapErrorMessage(message: String?): String {
+        return when {
+            message == null -> "unknown error occurred"
+            message.contains("unauthorized", ignoreCase = true) ->
+                "You are not logged in. Please sign in."
+
+            message.contains("forbidden", ignoreCase = true) ->
+                "You don't have permission to perform this action."
+
+            message.contains("timeout", ignoreCase = true) ||
+                    message.contains("unreachable", ignoreCase = true) ->
+                "Network issue. Please try again later."
+
+            message.contains("internal Server Error", ignoreCase = true) ->
+                "A server error occurred. Try again later."
+
+            else -> "An unexpected error occurred: $message"
+        }
+    }
+}
