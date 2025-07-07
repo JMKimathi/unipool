@@ -1,6 +1,7 @@
 package com.example.unipool.auth
 
 import android.os.Build
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -93,9 +94,18 @@ fun SignUpContent(
             Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = {
-                    authViewModel.signUpUser(email = email, phoneNumber = phoneNumber.toInt())
-                    navController.navigate("otp_screen/$email")
+                    if (isStrathmoreEmail(email)) {
+                        authViewModel.signUpUser(email = email, phoneNumber = phoneNumber.toInt())
+                        navController.navigate("otp_screen/$email")
+                    } else {
+                        Toast.makeText(
+                            navController.context,
+                            "Please use a Strathmore email address",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 },
+
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),

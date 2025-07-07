@@ -1,5 +1,6 @@
 package com.example.unipool.auth
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -79,8 +80,16 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
 
             Button(
                 onClick = {
-                    authViewModel.signInUser(email = email)
-                    navController.navigate("otp_screen/$email")
+                    if (isStrathmoreEmail(email)) {
+                        authViewModel.signInUser(email = email)
+                        navController.navigate("otp_screen/$email")
+                    } else {
+                        Toast.makeText(
+                            navController.context,
+                            "Please use a Strathmore email address",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,4 +129,7 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
             }
         }
     }
+}
+fun isStrathmoreEmail(email: String): Boolean {
+    return email.trim().lowercase().endsWith("@strathmore.edu")
 }

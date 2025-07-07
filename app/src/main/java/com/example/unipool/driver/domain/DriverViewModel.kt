@@ -95,6 +95,7 @@ class DriverViewModel : ViewModel() {
                     .decodeList<Driver>()
                 if (response.isNotEmpty()) {
                     _currentDriver.value = response.first()
+                    Log.e("DriverViewModel", "Current driver: ${_currentDriver.value}")
                 } else {
                     _driverState.value =
                         DriverSate.Error("No driver found with email: $driverEmail")

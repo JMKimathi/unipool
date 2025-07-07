@@ -20,13 +20,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Divider
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -59,6 +57,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.unipool.components.OSMMapView
 import com.example.unipool.driver.data.Driver
+import com.example.unipool.driver.domain.DriverViewModel
 import com.example.unipool.rider.data.Rider
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.rider.domain.RideState
@@ -68,7 +67,6 @@ import com.example.unipool.utils.LocationUtils
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
-import java.nio.file.WatchEvent
 
 @Composable
 fun RiderHomeScreen(navController: NavController) {
@@ -134,7 +132,9 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
     val currentRider = riderViewModel.currentRider.collectAsState()
     val scope = rememberCoroutineScope()
     val trackingBottomSheet = remember { mutableStateOf(false) }
-    val ratedriver = remember { mutableStateOf<Driver?>(null) }
+    val ratedriver = remember { mutableStateOf<String>("") }
+    val driverViewModel : DriverViewModel = viewModel ()
+    val currentDriver = driverViewModel.currentDriver.collectAsState()
 
     LaunchedEffect(Unit) {
         riderViewModel.viewAvailableRides()
@@ -196,14 +196,16 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                     ModalBottomSheet(
                         onDismissRequest = { trackingBottomSheet.value = false }
                     ) {
-                        if (request != null) TrackingCard(request, ratedriver.value , navController)
+
+                        if (request != null) TrackingCard(request , navController)
                         else Text("You have no ride request currently")
+
                     }
                 }
             }
 
             selectedRide?.let { driver ->
-                ratedriver.value = driver
+                driverViewModel.fetchCurrentDriver(driver.driverEmail)
                 ModalBottomSheet(
                     onDismissRequest = { selectedRide = null }
                 ) {
@@ -290,7 +292,11 @@ fun RideCard(
 }
 
 @Composable
-fun TrackingCard(request: RiderRequest,driver: Driver?, navController: NavController) {
+fun TrackingCard(request: RiderRequest, navController: NavController) {
+    val riderViewModel : RiderViewModel = viewModel()
+    LaunchedEffect(Unit) {
+        riderViewModel.viewDriver(request.driverEmail)
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -312,7 +318,11 @@ fun TrackingCard(request: RiderRequest,driver: Driver?, navController: NavContro
                     contentDescription = "rate",
                     modifier = Modifier
                         .clickable {
-                            navController.navigate("driver_rating_screen/${driver?.id}")
+                            navController.navigate("driver_rating_screen/${request.driverEmail}")
+                            Log.e(
+                                "DriverID",
+                                request.driverEmail
+                            )
                         },
                     tint = Color.Magenta
                 )

@@ -8,6 +8,7 @@ import com.example.unipool.driver.data.Driver
 import com.example.unipool.rider.data.Rider
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.utils.supabaseClient
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -181,21 +182,36 @@ class RiderViewModel : ViewModel() {
             }
         }
     }
+    //Delete Ride Request
+    fun deleteRideRequest(driverEmail: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["riderRequest"].delete {
+                    filter { eq("driverEmail", driverEmail) }
+                }
+                _rideState.value = RideState.Success("Ride request deleted successfully")
+                Log.e("DeleteRideRequest", "Ride request deleted successfully")
+            } catch (e: Exception) {
+                _rideState.value = RideState.Error(mapErrorMessage(e.message))
+                Log.e("DeleteRideRequest", "Error deleting ride request: ${e.message}")
+            }
+        }
+    }
 
     //View Driver
-    fun viewDriver(driverId: String) {
+    fun viewDriver(driverEmail: String) {
         viewModelScope.launch {
             try {
                 val response = supabaseClient
                     .postgrest["driver_ride"]
                     .select {
-                        filter { eq("id", driverId) }
+                        filter { eq("driverEmail", driverEmail) }
                     }
                     .decodeSingle<Driver>()
-                Log.e("DarwinsViewModel", "Driver fetched successfully: $response")
+                Log.e("JohnViewModel", "Driver fetched successfully: $response")
                 _singleDriver.value = response
             } catch (e: Exception) {
-                Log.e("DarwinsViewModel", "Error fetching driver: ${e.message}")
+                Log.e("JohnViewModel", "Error fetching driver: ${e.message}")
                 _rideState.value = RideState.Error(mapErrorMessage(e.message))
             }
         }

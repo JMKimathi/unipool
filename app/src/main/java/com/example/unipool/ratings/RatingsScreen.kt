@@ -29,7 +29,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun RateRideScreen(
     navController: NavController,
-    driverId: String
+    driverEmail: String
 ) {
     val context = LocalContext.current
     val riderViewModel: RiderViewModel = viewModel()
@@ -37,7 +37,7 @@ fun RateRideScreen(
     val scope = rememberCoroutineScope()
     val singleDriver by riderViewModel.singleDriver.collectAsState()
     LaunchedEffect(Unit) {
-        riderViewModel.viewDriver(driverId)
+        riderViewModel.viewDriver(driverEmail)
     }
 
 
@@ -126,6 +126,10 @@ fun RateRideScreen(
                 if (selectedStars > 0 && updatedDriver != null) {
                     scope.launch {
                         riderViewModel.rateDriver(updatedDriver)
+                        if (singleDriver != null){
+                            riderViewModel.deleteRideRequest(driverEmail)
+                        }
+
                     }
                     navController.popBackStack()
                 } else {

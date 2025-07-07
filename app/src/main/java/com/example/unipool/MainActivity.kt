@@ -62,9 +62,9 @@ class MainActivity : ComponentActivity() {
                     val email = backStackEntry.arguments?.getString("email") ?: ""
                     Profile(navController, email)
                 }
-                composable("driver_rating_screen/{driverId}") { backStackEntry ->
-                    val driverId = backStackEntry.arguments?.getString("driverId") ?: ""
-                    RateRideScreen(navController, driverId)
+                composable("driver_rating_screen/{driverEmail}") { backStackEntry ->
+                    val driverEmail = backStackEntry.arguments?.getString("driverEmail") ?: ""
+                    RateRideScreen(navController, driverEmail)
                 }
             }
         }
