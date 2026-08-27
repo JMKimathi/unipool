@@ -95,6 +95,7 @@ class DriverViewModel : ViewModel() {
                     .decodeList<Driver>()
                 if (response.isNotEmpty()) {
                     _currentDriver.value = response.first()
+                    populateFormFiled(_currentDriver.value!!)
                     Log.e("DriverViewModel", "Current driver: ${_currentDriver.value}")
                 } else {
                     _driverState.value =
@@ -123,6 +124,22 @@ class DriverViewModel : ViewModel() {
         }
     }
 
+    // Driver update ride
+    fun updateDriverRide(driver: Driver) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["driver_ride"].update(driver) {
+                    filter {
+                        eq("driverEmail", driver.driverEmail)
+                    }
+                }
+                _driverState.value = DriverSate.Success("Driver ride updated successfully")
+            } catch (e: Exception) {
+                _driverState.value = DriverSate.Error(mapErrorMessage(e.message))
+            }
+        }
+    }
+
     //driver update isOnTheWay
     fun updateIsOnTheWay(driverEmail: String) {
         viewModelScope.launch {
@@ -142,11 +159,11 @@ class DriverViewModel : ViewModel() {
     }
 
     //driver update isAvailable
-    fun updateIsAvailable(driverEmail: String) {
+    fun updateIsAvailable(driverEmail: String, isAvailable: Boolean) {
         viewModelScope.launch {
             try {
                 supabaseClient.postgrest["driver_ride"].update({
-                    set("isAvailable", false)
+                    set("isAvailable", isAvailable)
                 }) {
                     filter {
                         eq("driverEmail", driverEmail)
@@ -199,6 +216,14 @@ class DriverViewModel : ViewModel() {
         }
     }
 
+    fun populateFormFiled(driver: Driver) {
+        _carModel.value = driver.carModel
+        _carColor.value = driver.carColor
+        _carNumberPlate.value = driver.carNumberPlate
+        _driverName.value = driver.driverName
+        _driverEmail.value = driver.driverEmail
+        _driverPhoneNumber.value = driver.driverPhoneNumber
+    }
 
     private fun mapErrorMessage(message: String?): String {
         return when {

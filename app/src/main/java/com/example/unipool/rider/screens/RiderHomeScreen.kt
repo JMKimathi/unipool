@@ -27,10 +27,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +60,7 @@ import androidx.navigation.NavController
 import com.example.unipool.components.OSMMapView
 import com.example.unipool.driver.data.Driver
 import com.example.unipool.driver.domain.DriverViewModel
+import com.example.unipool.navigation.Routes
 import com.example.unipool.rider.data.Rider
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.rider.domain.RideState
@@ -65,8 +68,14 @@ import com.example.unipool.rider.domain.RiderViewModel
 import com.example.unipool.utils.supabaseClient
 import com.example.unipool.utils.LocationUtils
 import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import org.osmdroid.util.GeoPoint
+
+private enum class TripStage {
+    IDLE, SEARCHING, DRIVER_ASSIGNED, DRIVER_ARRIVING, TRIP_STARTED, TRIP_COMPLETED
+}
 
 @Composable
 fun RiderHomeScreen(navController: NavController) {
@@ -135,6 +144,12 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
     val ratedriver = remember { mutableStateOf<String>("") }
     val driverViewModel : DriverViewModel = viewModel ()
     val currentDriver = driverViewModel.currentDriver.collectAsState()
+    var tripStage by remember { mutableStateOf(TripStage.IDLE) }
+    var matchedDriver by remember { mutableStateOf<Driver?>(null) }
+    var etaMinutes by remember { mutableStateOf(0) }
+    var estimatedFareKes by remember { mutableStateOf(0) }
+    var tripProgressText by remember { mutableStateOf("No active trip") }
+    var searchingRide by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         riderViewModel.viewAvailableRides()
@@ -146,22 +161,44 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
             riderViewModel.updateRiderLocation(it.latitude, it.longitude, riderEmail)
         }
     }
+    LaunchedEffect(tripStage, matchedDriver) {
+        if (tripStage == TripStage.SEARCHING && matchedDriver != null) {
+            delay(2500)
+            tripStage = TripStage.DRIVER_ASSIGNED
+            tripProgressText = "Driver assigned"
+            delay(3500)
+            tripStage = TripStage.DRIVER_ARRIVING
+            tripProgressText = "Driver arriving"
+            delay(5000)
+            tripStage = TripStage.TRIP_STARTED
+            tripProgressText = "Trip started"
+            delay(7000)
+            tripStage = TripStage.TRIP_COMPLETED
+            tripProgressText = "Trip completed"
+            searchingRide = false
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Hello! ${currentRider.value?.name ?: "Rider"}") },
+                title = { Text("Hello! ${currentRider.value?.name ?: "Customer"}") },
                 navigationIcon = {
-                    IconButton(onClick = { navController.navigate("profile_screen/$riderEmail") }) {
+                    IconButton(onClick = { navController.navigate(Routes.profile(riderEmail)) }) {
                         Icon(Icons.Default.Person, contentDescription = null)
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
+                    FilledIconButton(
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color(0xFFD32F2F),
+                            contentColor = Color.White
+                        ),
+                        onClick = {
                         scope.launch {
                             supabaseClient.auth.signOut()
                             Toast.makeText(context, "Logout successful", Toast.LENGTH_SHORT).show()
-                            navController.navigate("login_screen")
+                            navController.navigate(Routes.LOGIN)
                         }
                     }) {
                         Icon(Icons.Default.Logout, contentDescription = null)
@@ -184,6 +221,29 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            if (tripStage != TripStage.IDLE) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    elevation = CardDefaults.cardElevation(6.dp)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text("Demo Trip Status", style = MaterialTheme.typography.titleMedium)
+                        HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color)
+                        Text("Status: ${tripProgressText.ifBlank { "Searching..." }}")
+                        if (matchedDriver != null) {
+                            Text("Driver: ${matchedDriver?.driverName}")
+                        }
+                        if (etaMinutes > 0) {
+                            Text("ETA: $etaMinutes min")
+                        }
+                        if (estimatedFareKes > 0) {
+                            Text("Estimated fare: KES $estimatedFareKes")
+                        }
+                    }
+                }
+            }
             OSMMapView(
                 modifier = Modifier.weight(1f),
                 mapLocation = mapLocation,
@@ -209,7 +269,28 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                 ModalBottomSheet(
                     onDismissRequest = { selectedRide = null }
                 ) {
-                    RideCard(driver, riderViewModel, currentRider.value, navController)
+                    RideCard(
+                        driver = driver,
+                        riderViewModel = riderViewModel,
+                        rider = currentRider.value,
+                        navController = navController,
+                        isSearching = searchingRide,
+                        onBookRide = {
+                            val nearest = listOfAvailableRides.value.minByOrNull { availableRide ->
+                                abs(availableRide.driverLatitude - (currentRider.value?.riderLatitude ?: 0.0)) +
+                                        abs(availableRide.driverLongitude - (currentRider.value?.riderLongitude ?: 0.0))
+                            } ?: driver
+                            matchedDriver = nearest
+                            val approxDistanceKm =
+                                (abs(nearest.driverLatitude - (currentRider.value?.riderLatitude ?: 0.0)) +
+                                        abs(nearest.driverLongitude - (currentRider.value?.riderLongitude ?: 0.0))) * 111
+                            etaMinutes = (approxDistanceKm / 0.5).toInt().coerceIn(2, 18)
+                            estimatedFareKes = (120 + (approxDistanceKm * 40)).toInt().coerceAtLeast(150)
+                            tripStage = TripStage.SEARCHING
+                            tripProgressText = "Looking for nearby drivers..."
+                            searchingRide = true
+                        }
+                    )
                 }
             }
 
@@ -233,7 +314,9 @@ fun RideCard(
     driver: Driver,
     riderViewModel: RiderViewModel,
     rider: Rider?,
-    navController: NavController
+    navController: NavController,
+    isSearching: Boolean,
+    onBookRide: () -> Unit
 ) {
     val riderDestination by riderViewModel.riderDestination.collectAsState()
 
@@ -266,6 +349,7 @@ fun RideCard(
         )
 
         Button(
+            enabled = !isSearching,
             onClick = {
                 rider?.let {
                     val location = GeoPoint(it.riderLatitude, it.riderLongitude)
@@ -279,6 +363,7 @@ fun RideCard(
                         driverContact = driver.driverPhoneNumber,
                     )
                     riderViewModel.riderRequestRide(request)
+                    onBookRide()
                 }
             },
             modifier = Modifier
@@ -286,7 +371,7 @@ fun RideCard(
                 .height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text("Book this ride")
+            Text(if (isSearching) "Searching for driver..." else "Book this ride")
         }
     }
 }
@@ -318,7 +403,7 @@ fun TrackingCard(request: RiderRequest, navController: NavController) {
                     contentDescription = "rate",
                     modifier = Modifier
                         .clickable {
-                            navController.navigate("driver_rating_screen/${request.driverEmail}")
+                            navController.navigate(Routes.driverRating(request.driverEmail))
                             Log.e(
                                 "DriverID",
                                 request.driverEmail

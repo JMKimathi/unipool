@@ -1,7 +1,6 @@
 package com.example.unipool.auth
 
 import android.os.Build
-import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +21,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,11 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import androidx.navigation.compose.rememberNavController
+import com.example.unipool.navigation.Routes
 import com.example.unipool.R
+
+private const val DEV_SKIP_OTP = true
 
 
 @RequiresApi(Build.VERSION_CODES.O)
@@ -54,6 +57,16 @@ fun SignUpContent(
     val authUiState by authViewModel.authUiState.collectAsState()
     val email by authViewModel.email.collectAsState()
     val phoneNumber by authViewModel.phoneNumber.collectAsState()
+    val password by authViewModel.password.collectAsState()
+
+    LaunchedEffect(authUiState) {
+        if (authUiState is AuthUiState.Success) {
+            val nextRoute = if (DEV_SKIP_OTP) Routes.roleSelection(email) else Routes.otpAlias(email)
+            navController.navigate(nextRoute) {
+                popUpTo(Routes.SIGN_UP) { inclusive = true }
+            }
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -92,18 +105,22 @@ fun SignUpContent(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { authViewModel.onPasswordChange(it) },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(16.dp))
             Button(
                 onClick = {
-                    if (isStrathmoreEmail(email)) {
-                        authViewModel.signUpUser(email = email, phoneNumber = phoneNumber.toInt())
-                        navController.navigate("otp_screen/$email")
-                    } else {
-                        Toast.makeText(
-                            navController.context,
-                            "Please use a Strathmore email address",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    authViewModel.signUpUserWithEmailAndPassword(
+                        email = email,
+                        password = password,
+                        phoneNumber = phoneNumber
+                    )
                 },
 
                 modifier = Modifier
@@ -127,7 +144,7 @@ fun SignUpContent(
             ) {
                 Text(text = "Already have an account?")
                 Spacer(modifier = Modifier.width(8.dp))
-                TextButton(onClick = { navController.navigate("login_screen") }) {
+                TextButton(onClick = { navController.navigate(Routes.LOGIN) }) {
                     Text(text = "Sign In")
                 }
             }

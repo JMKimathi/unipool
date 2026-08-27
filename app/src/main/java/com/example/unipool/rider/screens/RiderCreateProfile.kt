@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.unipool.auth.Role
 import com.example.unipool.auth.User
+import com.example.unipool.navigation.Routes
 import com.example.unipool.rider.domain.RideState
 import com.example.unipool.rider.domain.RiderViewModel
 import com.example.unipool.rider.data.Rider
@@ -75,7 +76,7 @@ fun RiderCreateProfileContent(navController: NavController, riderViewModel: Ride
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Create Rider Profile",
+            text = "Create Customer Profile",
             style = MaterialTheme.typography.headlineMedium
         )
 
@@ -117,6 +118,7 @@ fun RiderCreateProfileContent(navController: NavController, riderViewModel: Ride
                 val user = User(
                     name = riderName.value,
                     email = riderEmail.value,
+                    phoneNumber = riderPhoneNumber.value,
                     role = Role.RIDER.name
                 )
                 riderViewModel.createUserRider(user)
@@ -137,8 +139,8 @@ fun RiderCreateProfileContent(navController: NavController, riderViewModel: Ride
         when (val state = riderState.value) {
             is RideState.Success -> {
                 Toast.makeText(context, state.message, Toast.LENGTH_SHORT).show()
-                navController.navigate("rider_home_screen") {
-                    popUpTo("rider_create_profile") { inclusive = true }
+                navController.navigate(Routes.CUSTOMER_HOME) {
+                    popUpTo(Routes.CUSTOMER_CREATE_PROFILE) { inclusive = true }
                 }
             }
 
@@ -153,3 +155,4 @@ fun RiderCreateProfileContent(navController: NavController, riderViewModel: Ride
         }
     }
 }
+

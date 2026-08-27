@@ -10,6 +10,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.postgrest.postgrest
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -68,24 +69,33 @@ class AuthViewModel : ViewModel() {
     }
 
     //Sign up user with email and password
-    fun signUpUserWithEmailAndPassword(email: String, password: String, phoneNumber: Int) {
+
+
+    fun signUpUserWithEmailAndPassword(
+        email: String,
+        password: String,
+        phoneNumber: String
+    ) {
         viewModelScope.launch {
             try {
                 supabaseClient.auth.signUpWith(Email) {
                     this.email = email
                     this.password = password
+
+                    // ✅ Store phone number in metadata
                     this.data = buildJsonObject {
                         put("phoneNumber", JsonPrimitive(phoneNumber))
                     }
                 }
                 _authUiState.value = AuthUiState.Success
             } catch (e: Exception) {
-                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
-                mapErrorMessage(e.message)
+                Log.e("AuthViewModel", "signUpUserWithEmailAndPassword failed", e)
+                _authUiState.value = AuthUiState.Error(
+                    mapErrorMessage(e.message ?: e.toString())
+                )
             }
         }
     }
-
     //sign in user with email and password
     fun signInUserWithEmailAndPassword(email: String, password: String) {
         viewModelScope.launch {
@@ -96,8 +106,8 @@ class AuthViewModel : ViewModel() {
                 }
                 _authUiState.value = AuthUiState.Success
             } catch (e: Exception) {
-                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message))
-                mapErrorMessage(e.message)
+                Log.e("AuthViewModel", "signInUserWithEmailAndPassword failed", e)
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message ?: e.toString()))
             }
         }
     }
@@ -166,22 +176,41 @@ class AuthViewModel : ViewModel() {
     }
 
     private fun mapErrorMessage(message: String?): String {
+        val msg = message ?: "unknown error occurred"
         return when {
-            message == null -> "unknown error occurred"
-            message.contains("unauthorized", ignoreCase = true) ->
+            msg.contains("http request", ignoreCase = true) ||
+                    msg.contains("failed to connect", ignoreCase = true) ||
+                    msg.contains("unable to resolve host", ignoreCase = true) ||
+                    msg.contains("network is unreachable", ignoreCase = true) ->
+                "Network request failed. Check internet connection and Supabase URL/key."
+
+            msg.contains("signup is disabled", ignoreCase = true) ->
+                "Email signup is disabled in Supabase Auth settings."
+
+            msg.contains("password", ignoreCase = true) &&
+                    msg.contains("least", ignoreCase = true) ->
+                "Password is too weak. Use at least 6 characters."
+
+            msg.contains("user already registered", ignoreCase = true) ->
+                "This email is already registered. Please sign in."
+
+            msg.contains("invalid login credentials", ignoreCase = true) ->
+                "Invalid email or password."
+
+            msg.contains("unauthorized", ignoreCase = true) ->
                 "You are not logged in. Please sign in."
 
-            message.contains("forbidden", ignoreCase = true) ->
+            msg.contains("forbidden", ignoreCase = true) ->
                 "You don't have permission to perform this action."
 
-            message.contains("timeout", ignoreCase = true) ||
-                    message.contains("unreachable", ignoreCase = true) ->
+            msg.contains("timeout", ignoreCase = true) ||
+                    msg.contains("unreachable", ignoreCase = true) ->
                 "Network issue. Please try again later."
 
-            message.contains("internal Server Error", ignoreCase = true) ->
+            msg.contains("internal Server Error", ignoreCase = true) ->
                 "A server error occurred. Try again later."
 
-            else -> "An unexpected error occurred: $message"
+            else -> "An unexpected error occurred: $msg"
         }
     }
 }

@@ -182,6 +182,7 @@ class RiderViewModel : ViewModel() {
             }
         }
     }
+
     //Delete Ride Request
     fun deleteRideRequest(driverEmail: String) {
         viewModelScope.launch {
@@ -252,6 +253,8 @@ class RiderViewModel : ViewModel() {
 
                 if (response.isNotEmpty()) {
                     _currentRider.value = response.first()
+                    populateFormFiled(_currentRider.value!!)
+                    Log.e("CurrentRider", "Current rider: ${_currentRider.value}")
                 } else {
                     Log.e("CurrentRider", "No rider found with email: $riderEmail")
                     _rideState.value = RideState.Error("No rider found with email: $riderEmail")
@@ -259,6 +262,23 @@ class RiderViewModel : ViewModel() {
             } catch (e: Exception) {
                 _rideState.value = RideState.Error(mapErrorMessage(e.message))
                 Log.e("CurrentRider", "Error fetching rider: ${e.message}")
+            }
+        }
+    }
+
+    //update ride
+    fun updateRide(rider: Rider) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["rider"].update(rider) {
+                    filter {
+                        eq("email", rider.email)
+                    }
+                }
+                _rideState.value = RideState.Success("Ride updated successfully")
+                Log.e("JMK4ViewModel", "Ride updated successfully")
+            } catch (e: Exception) {
+                _rideState.value = RideState.Error(mapErrorMessage(e.message))
             }
         }
     }
@@ -283,6 +303,13 @@ class RiderViewModel : ViewModel() {
             }
         }
     }
+
+    fun populateFormFiled(rider: Rider) {
+        _riderName.value = rider.name
+        _riderPhoneNumber.value = rider.phoneNumber
+        _riderEmail.value = rider.email
+    }
+
 
     private fun mapErrorMessage(message: String?): String {
         return when {

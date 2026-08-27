@@ -15,14 +15,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.unipool.auth.LoginScreen
-import com.example.unipool.auth.OtpScreen
+import com.example.unipool.auth.RoleSelectionScreen
 import com.example.unipool.auth.SignUpScreen
 import com.example.unipool.driver.screens.DriverAddRide
 import com.example.unipool.driver.screens.DriverHomeScreen
+import com.example.unipool.driver.screens.DriverUpdateRide
+import com.example.unipool.navigation.Routes
 import com.example.unipool.profile.Profile
 import com.example.unipool.ratings.RateRideScreen
 import com.example.unipool.rider.screens.RiderCreateProfile
 import com.example.unipool.rider.screens.RiderHomeScreen
+import com.example.unipool.rider.screens.UpdateRide
 import com.example.unipool.splash.SplashScreen
 
 class MainActivity : ComponentActivity() {
@@ -32,39 +35,49 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val navController = rememberNavController()
-            NavHost(navController = navController, startDestination = "splash") {
-                composable("sign_up_screen") {
+            NavHost(navController = navController, startDestination = Routes.SPLASH) {
+                composable(Routes.SIGN_UP) {
                     SignUpScreen(navController)
                 }
-                composable("otp_screen/{email}") { backStackEntry ->
+                composable(Routes.OTP_ALIAS_PATTERN) { backStackEntry ->
                     val email = backStackEntry.arguments?.getString("email") ?: ""
-                    OtpScreen(navController, email)
+                    RoleSelectionScreen(navController, email)
                 }
-                composable("login_screen") {
+                composable(Routes.ROLE_SELECTION_PATTERN) { backStackEntry ->
+                    val email = backStackEntry.arguments?.getString("email") ?: ""
+                    RoleSelectionScreen(navController, email)
+                }
+                composable(Routes.LOGIN) {
                     LoginScreen(navController)
                 }
-                composable("driver_add_ride") {
+                composable(Routes.DRIVER_ADD_RIDE) {
                     DriverAddRide(navController)
                 }
-                composable("rider_create_profile") {
+                composable(Routes.CUSTOMER_CREATE_PROFILE) {
                     RiderCreateProfile(navController)
                 }
-                composable("rider_home_screen") {
+                composable(Routes.CUSTOMER_HOME) {
                     RiderHomeScreen(navController)
                 }
-                composable("splash") {
+                composable(Routes.SPLASH) {
                     SplashScreen(navController)
                 }
-                composable("driver_home_screen") {
+                composable(Routes.DRIVER_HOME) {
                     DriverHomeScreen(navController)
                 }
-                composable("profile_screen/{email}") { backStackEntry ->
+                composable(Routes.PROFILE_PATTERN) { backStackEntry ->
                     val email = backStackEntry.arguments?.getString("email") ?: ""
                     Profile(navController, email)
                 }
-                composable("driver_rating_screen/{driverEmail}") { backStackEntry ->
+                composable(Routes.DRIVER_RATING_PATTERN) { backStackEntry ->
                     val driverEmail = backStackEntry.arguments?.getString("driverEmail") ?: ""
                     RateRideScreen(navController, driverEmail)
+                }
+                composable(Routes.DRIVER_UPDATE) {
+                    DriverUpdateRide(navController)
+                }
+                composable(Routes.CUSTOMER_UPDATE){
+                    UpdateRide(navController)
                 }
             }
         }

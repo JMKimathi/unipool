@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Person
@@ -33,11 +34,13 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.example.unipool.navigation.Routes
 import com.example.unipool.driver.domain.DriverViewModel
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.utils.supabaseClient
 import com.example.unipool.utils.LocationUtils
 import io.github.jan.supabase.auth.auth
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.osmdroid.util.GeoPoint
 
@@ -81,6 +84,8 @@ fun DriverHomeScreen(navController: NavController) {
             Log.e("RiderHomeScreenContent", "Location updated: $location")
         }
     }
+    val driverAvailabilityColor =
+        if (currentDriver.value?.isAvailable == true) Color.Green else Color.Red
 
     // Check if permissions already granted
     LaunchedEffect(Unit) {
@@ -101,19 +106,36 @@ fun DriverHomeScreen(navController: NavController) {
         TopAppBar(
             title = { Text("Hello! ${currentDriver.value?.driverName ?: "Driver"}") },
             navigationIcon = {
-                IconButton(onClick = { navController.navigate("profile_screen/$driverEmail") }) {
+                IconButton(onClick = { navController.navigate(Routes.profile(driverEmail)) }) {
                     Icon(Icons.Default.Person, contentDescription = null)
                 }
             },
             actions = {
                 IconButton(onClick = {
                     scope.launch {
-                        supabaseClient.auth.signOut()
-                        Toast.makeText(context, "Logout successful", Toast.LENGTH_SHORT).show()
-                        navController.navigate("login_screen")
+                        driverViewModel.updateIsAvailable(driverEmail, true)
                     }
                 }) {
-                    Icon(Icons.Default.Logout, contentDescription = null)
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = null,
+                        tint = driverAvailabilityColor
+                    )
+                }
+                FilledIconButton(
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color(0xFFD32F2F),
+                        contentColor = Color.White
+                    ),
+                    onClick = {
+                        scope.launch {
+                            supabaseClient.auth.signOut()
+                            Toast.makeText(context, "Logout successful", Toast.LENGTH_SHORT).show()
+                            navController.navigate(Routes.LOGIN)
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Logout, contentDescription = "Logout")
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -139,6 +161,22 @@ fun DriverHomeContent(
 ) {
     val email = supabaseClient.auth.currentUserOrNull()?.email
     var selectedRiderRequest by remember { mutableStateOf<RiderRequest?>(null) }
+    val acceptedRequestIds = remember { mutableStateOf(setOf<Int>()) }
+    val expiredRequestIds = remember { mutableStateOf(setOf<Int>()) }
+    val remainingSecondsByRequest = remember { mutableStateOf(mapOf<Int, Int>()) }
+
+    riderRequests.forEach { request ->
+        LaunchedEffect(request.id) {
+            if (request.id <= 0 || acceptedRequestIds.value.contains(request.id) || expiredRequestIds.value.contains(request.id)) return@LaunchedEffect
+            for (seconds in 20 downTo 0) {
+                if (acceptedRequestIds.value.contains(request.id) || expiredRequestIds.value.contains(request.id)) return@LaunchedEffect
+                remainingSecondsByRequest.value = remainingSecondsByRequest.value + (request.id to seconds)
+                delay(1000)
+            }
+            driverViewModel.rejectRequest(request)
+            expiredRequestIds.value = expiredRequestIds.value + request.id
+        }
+    }
 
     Column(
         modifier = modifier
@@ -168,16 +206,20 @@ fun DriverHomeContent(
                     selectedRiderRequest = request
                     RiderRequestCard(
                         riderRequest = request,
+                        timeoutSeconds = remainingSecondsByRequest.value[request.id] ?: 20,
+                        expired = expiredRequestIds.value.contains(request.id),
                         onDecline = {
                             selectedRiderRequest?.let {
                                 driverViewModel.rejectRequest(it)
+                                expiredRequestIds.value = expiredRequestIds.value + it.id
                             }
                         },
                         onAccept = {
                             selectedRiderRequest?.let {
                                 if (email != null) {
                                     driverViewModel.updateIsOnTheWay(email)
-                                    driverViewModel.updateIsAvailable(email)
+                                    driverViewModel.updateIsAvailable(email, false)
+                                    acceptedRequestIds.value = acceptedRequestIds.value + it.id
                                 }
                             }
                         }
@@ -192,6 +234,8 @@ fun DriverHomeContent(
 @Composable
 fun RiderRequestCard(
     riderRequest: RiderRequest,
+    timeoutSeconds: Int,
+    expired: Boolean,
     onDecline: () -> Unit,
     onAccept: () -> Unit
 ) {
@@ -211,12 +255,12 @@ fun RiderRequestCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "RiderEmail:${riderRequest.riderEmail}",
+                text = "Customer Email: ${riderRequest.riderEmail}",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
 
             Text(
-                text = "Rider PhoneNumber:${riderRequest.riderPhoneNumber}",
+                text = "Customer Phone Number: ${riderRequest.riderPhoneNumber}",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
 
@@ -230,11 +274,18 @@ fun RiderRequestCard(
                 style = MaterialTheme.typography.bodyMedium
             )
 
+            Text(
+                text = if (expired) "Request expired" else "Auto-expires in ${timeoutSeconds}s",
+                color = if (expired) Color.Red else Color(0xFFFF9800),
+                style = MaterialTheme.typography.labelLarge
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
+                    enabled = !expired,
                     onClick = onDecline,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red)
@@ -245,6 +296,7 @@ fun RiderRequestCard(
                 }
 
                 Button(
+                    enabled = !expired,
                     onClick = onAccept,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))

@@ -1,6 +1,5 @@
 package com.example.unipool.auth
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,18 +22,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.unipool.R
+import com.example.unipool.navigation.Routes
 import com.example.unipool.splash.SplashViewModel
-import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(navController: NavController) {
@@ -47,6 +46,25 @@ fun LoginScreen(navController: NavController) {
 fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
     val authUiState by authViewModel.authUiState.collectAsState()
     val email by authViewModel.email.collectAsState()
+    val password by authViewModel.password.collectAsState()
+    val splashViewModel: SplashViewModel = viewModel()
+
+    LaunchedEffect(authUiState) {
+        if (authUiState is AuthUiState.Success) {
+            val user = splashViewModel.checkUserRoleByEmail(email)
+            when (user?.role) {
+                Role.DRIVER.name -> navController.navigate(Routes.DRIVER_HOME) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+                Role.RIDER.name -> navController.navigate(Routes.CUSTOMER_HOME) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+                else -> navController.navigate(Routes.roleSelection(email)) {
+                    popUpTo(Routes.LOGIN) { inclusive = true }
+                }
+            }
+        }
+    }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -77,19 +95,21 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = password,
+                onValueChange = { authViewModel.onPasswordChange(it) },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    if (isStrathmoreEmail(email)) {
-                        authViewModel.signInUser(email = email)
-                        navController.navigate("otp_screen/$email")
-                    } else {
-                        Toast.makeText(
-                            navController.context,
-                            "Please use a Strathmore email address",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                    // Testing mode: Strathmore-only email restriction is temporarily disabled.
+                    // if (isStrathmoreEmail(email)) { ... } else { ... }
+                    authViewModel.signInUserWithEmailAndPassword(email = email, password = password)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,7 +132,7 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
             ) {
                 Text(text = "Don't have an account?")
                 Spacer(modifier = Modifier.width(8.dp))
-                TextButton(onClick = { navController.navigate("sign_up_screen") }) {
+                TextButton(onClick = { navController.navigate(Routes.SIGN_UP) }) {
                     Text(text = "Sign Up")
                 }
             }
@@ -129,7 +149,4 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
             }
         }
     }
-}
-fun isStrathmoreEmail(email: String): Boolean {
-    return email.trim().lowercase().endsWith("@strathmore.edu")
 }

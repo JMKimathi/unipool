@@ -32,6 +32,7 @@ import com.example.unipool.auth.User
 import com.example.unipool.driver.domain.DriverSate
 import com.example.unipool.driver.domain.DriverViewModel
 import com.example.unipool.driver.data.Driver
+import com.example.unipool.navigation.Routes
 import com.example.unipool.utils.supabaseClient
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
@@ -65,6 +66,13 @@ fun DriverAddRideContent(
 
             val email = supabaseClient.auth.currentUserOrNull()?.email?.toString() ?: ""
             driverViewModel.onDriverEmailChange(email)
+        }
+    }
+    LaunchedEffect(driverState) {
+        if (driverState is DriverSate.Success) {
+            navController.navigate(Routes.DRIVER_HOME) {
+                popUpTo(Routes.DRIVER_ADD_RIDE) { inclusive = true }
+            }
         }
     }
 
@@ -169,15 +177,13 @@ fun DriverAddRideContent(
                 val user = User(
                     name = driverName,
                     email = driverEmail,
+                    phoneNumber = driverPhoneNumber,
                     role = Role.DRIVER.name
                 )
 
                 driverViewModel.createRide(ride)
                 driverViewModel.createUserDriver(user)
                 Toast.makeText(context, "Ride Created", Toast.LENGTH_SHORT).show()
-                if (driverState is DriverSate.Success) {
-                    navController.navigate("home")
-                }
             },
             modifier = Modifier
                 .fillMaxWidth()
