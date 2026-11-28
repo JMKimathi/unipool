@@ -2,8 +2,6 @@ package com.example.unipool.rider.screens
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.os.Build
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -54,56 +52,43 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.unipool.components.OSMMapView
 import com.example.unipool.driver.data.Driver
-import com.example.unipool.driver.domain.DriverViewModel
 import com.example.unipool.navigation.Routes
 import com.example.unipool.rider.data.Rider
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.rider.domain.RideState
 import com.example.unipool.rider.domain.RiderViewModel
-import com.example.unipool.utils.supabaseClient
+import com.example.unipool.trip.DriverMatch
+import com.example.unipool.trip.TripStatus
 import com.example.unipool.utils.LocationUtils
+import com.example.unipool.utils.supabaseClient
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import org.osmdroid.util.GeoPoint
-
-private enum class TripStage {
-    IDLE, SEARCHING, DRIVER_ASSIGNED, DRIVER_ARRIVING, TRIP_STARTED, TRIP_COMPLETED
-}
+import kotlin.math.roundToInt
 
 @Composable
 fun RiderHomeScreen(navController: NavController) {
     val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-
     var locationPermissionGranted by remember { mutableStateOf(false) }
-
-    val permissions = buildList {
-        add(Manifest.permission.ACCESS_FINE_LOCATION)
-        add(Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            add(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        }
-    }.toTypedArray()
-
+    val permissions = arrayOf(
+        Manifest.permission.ACCESS_FINE_LOCATION,
+        Manifest.permission.ACCESS_COARSE_LOCATION
+    )
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissionsMap ->
-        locationPermissionGranted = permissionsMap.values.all { it }
+        locationPermissionGranted = permissionsMap.values.any { it }
     }
 
-    // Check if permissions already granted
     LaunchedEffect(Unit) {
-        val alreadyGranted = permissions.all {
+        val alreadyGranted = permissions.any {
             ActivityCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
         }
-
         if (alreadyGranted) {
             locationPermissionGranted = true
         } else {
@@ -136,53 +121,43 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
     var selectedRide by remember { mutableStateOf<Driver?>(null) }
     val myRequest by riderViewModel.myRequest.collectAsState()
     val context = LocalContext.current
-    val riderEmail = supabaseClient.auth.currentUserOrNull()?.email.toString()
-    Log.e("riderEmail", riderEmail)
+    val riderEmail = supabaseClient.auth.currentUserOrNull()?.email.orEmpty()
     val currentRider = riderViewModel.currentRider.collectAsState()
     val scope = rememberCoroutineScope()
     val trackingBottomSheet = remember { mutableStateOf(false) }
-    val ratedriver = remember { mutableStateOf<String>("") }
-    val driverViewModel : DriverViewModel = viewModel ()
-    val currentDriver = driverViewModel.currentDriver.collectAsState()
-    var tripStage by remember { mutableStateOf(TripStage.IDLE) }
-    var matchedDriver by remember { mutableStateOf<Driver?>(null) }
-    var etaMinutes by remember { mutableStateOf(0) }
-    var estimatedFareKes by remember { mutableStateOf(0) }
-    var tripProgressText by remember { mutableStateOf("No active trip") }
-    var searchingRide by remember { mutableStateOf(false) }
+    val farePreview by riderViewModel.farePreview.collectAsState()
+    val routePoints by riderViewModel.routePoints.collectAsState()
+    val destinationCoord by riderViewModel.destinationCoord.collectAsState()
+    val bookingBusy by riderViewModel.bookingBusy.collectAsState()
+    val previewError by riderViewModel.previewError.collectAsState()
+    val activeRequest = myRequest.filterNotNull()
+        .firstOrNull { it.status != TripStatus.COMPLETED && !it.rejectedRide }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(riderEmail) {
         riderViewModel.viewAvailableRides()
         riderViewModel.viewMyRideRequest(riderEmail)
         riderViewModel.fetchCurrentRider(riderEmail)
-        val location = LocationUtils.getCurrentLocation(context)
-        location?.let {
-            mapLocation = GeoPoint(it.latitude, it.longitude)
-            riderViewModel.updateRiderLocation(it.latitude, it.longitude, riderEmail)
-        }
     }
-    LaunchedEffect(tripStage, matchedDriver) {
-        if (tripStage == TripStage.SEARCHING && matchedDriver != null) {
-            delay(2500)
-            tripStage = TripStage.DRIVER_ASSIGNED
-            tripProgressText = "Driver assigned"
-            delay(3500)
-            tripStage = TripStage.DRIVER_ARRIVING
-            tripProgressText = "Driver arriving"
-            delay(5000)
-            tripStage = TripStage.TRIP_STARTED
-            tripProgressText = "Trip started"
-            delay(7000)
-            tripStage = TripStage.TRIP_COMPLETED
-            tripProgressText = "Trip completed"
-            searchingRide = false
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val location = LocationUtils.getCurrentLocation(context)
+            location?.let {
+                mapLocation = GeoPoint(it.latitude, it.longitude)
+                if (riderEmail.isNotBlank()) {
+                    riderViewModel.updateRiderLocation(it.latitude, it.longitude, riderEmail)
+                }
+            }
+            riderViewModel.viewAvailableRides()
+            riderViewModel.viewMyRideRequest(riderEmail)
+            delay(8_000)
         }
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Hello! ${currentRider.value?.name ?: "Customer"}") },
+                title = { Text("Hello! ${currentRider.value?.name ?: "Student"}") },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigate(Routes.profile(riderEmail)) }) {
                         Icon(Icons.Default.Person, contentDescription = null)
@@ -195,12 +170,13 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                             contentColor = Color.White
                         ),
                         onClick = {
-                        scope.launch {
-                            supabaseClient.auth.signOut()
-                            Toast.makeText(context, "Logout successful", Toast.LENGTH_SHORT).show()
-                            navController.navigate(Routes.LOGIN)
+                            scope.launch {
+                                supabaseClient.auth.signOut()
+                                Toast.makeText(context, "Logout successful", Toast.LENGTH_SHORT).show()
+                                navController.navigate(Routes.LOGIN)
+                            }
                         }
-                    }) {
+                    ) {
                         Icon(Icons.Default.Logout, contentDescription = null)
                     }
                 },
@@ -221,7 +197,7 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (tripStage != TripStage.IDLE) {
+            activeRequest?.let { request ->
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -229,18 +205,13 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                     elevation = CardDefaults.cardElevation(6.dp)
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Demo Trip Status", style = MaterialTheme.typography.titleMedium)
+                        Text("Your trip", style = MaterialTheme.typography.titleMedium)
                         HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color)
-                        Text("Status: ${tripProgressText.ifBlank { "Searching..." }}")
-                        if (matchedDriver != null) {
-                            Text("Driver: ${matchedDriver?.driverName}")
-                        }
-                        if (etaMinutes > 0) {
-                            Text("ETA: $etaMinutes min")
-                        }
-                        if (estimatedFareKes > 0) {
-                            Text("Estimated fare: KES $estimatedFareKes")
-                        }
+                        Text("Status: ${TripStatus.label(request.status, request.rejectedRide)}")
+                        Text("To: ${request.riderDestination}")
+                        Text("Pickup ETA: ${request.etaMinutes} min")
+                        Text("Distance: ${"%.1f".format(request.distanceKm)} km")
+                        Text("Your share: KES ${request.seatShareKes}  •  Full pool: KES ${request.estimatedFareKes}")
                     }
                 }
             }
@@ -248,47 +219,54 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                 modifier = Modifier.weight(1f),
                 mapLocation = mapLocation,
                 rides = listOfAvailableRides.value,
-                onRideClick = { selectedRide = it }
+                routePoints = routePoints,
+                destination = destinationCoord,
+                onRideClick = {
+                    selectedRide = it
+                    riderViewModel.clearPreview()
+                }
             )
 
             if (trackingBottomSheet.value) {
-                myRequest.forEach { request ->
-                    ModalBottomSheet(
-                        onDismissRequest = { trackingBottomSheet.value = false }
-                    ) {
-
-                        if (request != null) TrackingCard(request , navController)
-                        else Text("You have no ride request currently")
-
-                    }
+                ModalBottomSheet(onDismissRequest = { trackingBottomSheet.value = false }) {
+                    val request = myRequest.filterNotNull().lastOrNull()
+                    if (request != null) TrackingCard(request, navController)
+                    else Text("You have no ride request currently", modifier = Modifier.padding(24.dp))
                 }
             }
 
             selectedRide?.let { driver ->
-                driverViewModel.fetchCurrentDriver(driver.driverEmail)
                 ModalBottomSheet(
-                    onDismissRequest = { selectedRide = null }
+                    onDismissRequest = {
+                        selectedRide = null
+                        riderViewModel.clearPreview()
+                    }
                 ) {
                     RideCard(
                         driver = driver,
                         riderViewModel = riderViewModel,
                         rider = currentRider.value,
-                        navController = navController,
-                        isSearching = searchingRide,
-                        onBookRide = {
-                            val nearest = listOfAvailableRides.value.minByOrNull { availableRide ->
-                                abs(availableRide.driverLatitude - (currentRider.value?.riderLatitude ?: 0.0)) +
-                                        abs(availableRide.driverLongitude - (currentRider.value?.riderLongitude ?: 0.0))
-                            } ?: driver
-                            matchedDriver = nearest
-                            val approxDistanceKm =
-                                (abs(nearest.driverLatitude - (currentRider.value?.riderLatitude ?: 0.0)) +
-                                        abs(nearest.driverLongitude - (currentRider.value?.riderLongitude ?: 0.0))) * 111
-                            etaMinutes = (approxDistanceKm / 0.5).toInt().coerceIn(2, 18)
-                            estimatedFareKes = (120 + (approxDistanceKm * 40)).toInt().coerceAtLeast(150)
-                            tripStage = TripStage.SEARCHING
-                            tripProgressText = "Looking for nearby drivers..."
-                            searchingRide = true
+                        isSearching = bookingBusy,
+                        farePreview = farePreview,
+                        previewError = previewError,
+                        onDestinationReady = { dest ->
+                            currentRider.value?.let { rider ->
+                                riderViewModel.previewRide(driver, rider, dest)
+                            }
+                        },
+                        onBookRide = { dest ->
+                            val rider = currentRider.value
+                            if (rider == null) {
+                                Toast.makeText(context, "Profile still loading", Toast.LENGTH_SHORT).show()
+                            } else {
+                                riderViewModel.bookOptimizedRide(
+                                    rider,
+                                    driver,
+                                    dest,
+                                    listOfAvailableRides.value
+                                )
+                                selectedRide = null
+                            }
                         }
                     )
                 }
@@ -314,11 +292,19 @@ fun RideCard(
     driver: Driver,
     riderViewModel: RiderViewModel,
     rider: Rider?,
-    navController: NavController,
     isSearching: Boolean,
-    onBookRide: () -> Unit
+    farePreview: DriverMatch?,
+    previewError: String?,
+    onDestinationReady: (String) -> Unit,
+    onBookRide: (String) -> Unit
 ) {
     val riderDestination by riderViewModel.riderDestination.collectAsState()
+
+    LaunchedEffect(riderDestination, driver.driverEmail) {
+        if (riderDestination.length < 3 || rider == null) return@LaunchedEffect
+        delay(700)
+        onDestinationReady(riderDestination)
+    }
 
     Column(
         modifier = Modifier
@@ -326,9 +312,8 @@ fun RideCard(
             .fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Ride Details", style = MaterialTheme.typography.titleLarge)
+        Text("Student pool ride", style = MaterialTheme.typography.titleLarge)
         HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color)
-
 
         val averageRatings = if (driver.numberOfRatings > 0) {
             driver.driverRating / driver.numberOfRatings
@@ -336,50 +321,63 @@ fun RideCard(
             0
         }
         InfoRow("Driver", driver.driverName)
-        InfoRow("Driver Contact", driver.driverPhoneNumber)
+        InfoRow("Contact", driver.driverPhoneNumber)
         InfoRow("Car", "${driver.carModel} (${driver.carColor})")
         InfoRow("Plate", driver.carNumberPlate)
-        InfoRow("Rating", "⭐ ${averageRatings}/5")
+        InfoRow("Seats left", "${driver.availableSeats}/${driver.maxSeats}")
+        InfoRow("Rating", "⭐ $averageRatings/5")
 
         OutlinedTextField(
             value = riderDestination,
             onValueChange = { riderViewModel.onRiderDestinationChange(it) },
-            label = { Text("Enter your destination") },
+            label = { Text("Campus / destination") },
             modifier = Modifier.fillMaxWidth()
         )
 
-        Button(
-            enabled = !isSearching,
-            onClick = {
-                rider?.let {
-                    val location = GeoPoint(it.riderLatitude, it.riderLongitude)
-                    val request = RiderRequest(
-                        riderEmail = it.email,
-                        riderPhoneNumber = it.phoneNumber,
-                        driverEmail = driver.driverEmail,
-                        riderLatitude = location.latitude,
-                        riderLongitude = location.longitude,
-                        riderDestination = riderDestination,
-                        driverContact = driver.driverPhoneNumber,
-                    )
-                    riderViewModel.riderRequestRide(request)
-                    onBookRide()
+        when {
+            isSearching -> CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+            previewError != null -> Text(previewError, color = Color.Red)
+            farePreview != null -> {
+                val fare = farePreview.fare
+                Card(elevation = CardDefaults.cardElevation(2.dp)) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("Live quote", style = MaterialTheme.typography.titleSmall)
+                        InfoRow("Route", "${"%.1f".format(fare.distanceKm)} km • ${fare.durationMin} min")
+                        InfoRow("Pickup ETA", "${farePreview.pickupEtaMin} min")
+                        InfoRow("Detour for pooling", "${"%.1f".format(farePreview.detourKm)} km")
+                        InfoRow("Trip total", "KES ${fare.totalKes}")
+                        InfoRow(
+                            "Your student share",
+                            "KES ${fare.seatShareKes} (${fare.occupiedSeats} of ${fare.maxSeats})"
+                        )
+                        if (fare.isCampusTrip) {
+                            InfoRow("Campus discount", "- KES ${fare.campusDiscountKes}")
+                        }
+                    }
                 }
-            },
+            }
+        }
+
+        Button(
+            enabled = !isSearching && riderDestination.isNotBlank() && rider != null,
+            onClick = { onBookRide(riderDestination) },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp),
             shape = RoundedCornerShape(12.dp)
         ) {
-            Text(if (isSearching) "Searching for driver..." else "Book this ride")
+            Text(if (isSearching) "Matching the best student route..." else "Book optimized pool")
         }
     }
 }
 
 @Composable
 fun TrackingCard(request: RiderRequest, navController: NavController) {
-    val riderViewModel : RiderViewModel = viewModel()
-    LaunchedEffect(Unit) {
+    val riderViewModel: RiderViewModel = viewModel()
+    LaunchedEffect(request.driverEmail) {
         riderViewModel.viewDriver(request.driverEmail)
     }
     Card(
@@ -392,43 +390,35 @@ fun TrackingCard(request: RiderRequest, navController: NavController) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row (
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
-            ){
+            ) {
                 Text("Your Ride Request", style = MaterialTheme.typography.titleMedium)
                 Icon(
                     Icons.Default.Star,
                     contentDescription = "rate",
-                    modifier = Modifier
-                        .clickable {
-                            navController.navigate(Routes.driverRating(request.driverEmail))
-                            Log.e(
-                                "DriverID",
-                                request.driverEmail
-                            )
-                        },
+                    modifier = Modifier.clickable {
+                        navController.navigate(Routes.driverRating(request.driverEmail))
+                    },
                     tint = Color.Magenta
                 )
             }
 
             HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color)
-            if (!request.rejectedRide) {
-                Text(
-                    "Driver is coming",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color.Green.copy(.7f)
-                )
-            }
-            InfoRow("Your Email", request.riderEmail)
-            InfoRow("Driver Email", request.driverEmail)
-            InfoRow("Driver Contact", request.driverContact)
-
+            Text(
+                TripStatus.label(request.status, request.rejectedRide),
+                style = MaterialTheme.typography.titleMedium,
+                color = if (request.rejectedRide) Color.Red else Color(0xFF2E7D32)
+            )
+            InfoRow("Driver", request.driverEmail)
+            InfoRow("Driver contact", request.driverContact)
             InfoRow("Destination", request.riderDestination)
-            val status = if (request.rejectedRide) "Rejected" else "Pending"
-            val color = if (request.rejectedRide) Color.Red else Color(0xFF388E3C)
-            InfoRow("Status", status, color)
+            InfoRow("Distance", "${"%.1f".format(request.distanceKm)} km")
+            InfoRow("Pickup ETA", "${request.etaMinutes} min")
+            InfoRow("Your share", "KES ${request.seatShareKes}")
+            InfoRow("Pool total", "KES ${request.estimatedFareKes}")
         }
     }
 }

@@ -16,5 +16,7 @@ data class Driver(
     val isAvailable: Boolean = true,
     val driverLatitude: Double = 0.0,
     val driverLongitude: Double = 0.0,
-    val driverIsComing: Boolean = false
+    val driverIsComing: Boolean = false,
+    val maxSeats: Int = 4,
+    val availableSeats: Int = 4
 )

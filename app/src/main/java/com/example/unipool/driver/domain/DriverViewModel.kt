@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.unipool.auth.User
 import com.example.unipool.driver.data.Driver
 import com.example.unipool.rider.data.RiderRequest
+import com.example.unipool.trip.TripStatus
 import com.example.unipool.utils.supabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,7 +91,7 @@ class DriverViewModel : ViewModel() {
                 val response = supabaseClient
                     .postgrest["driver_ride"]
                     .select {
-                        filter { eq("email", driverEmail) }
+                        filter { eq("driverEmail", driverEmail) }
                     }
                     .decodeList<Driver>()
                 if (response.isNotEmpty()) {
@@ -113,6 +114,8 @@ class DriverViewModel : ViewModel() {
             try {
                 supabaseClient.postgrest["riderRequest"].update({
                     set("rejectedRide", true)
+                    set("acceptedRide", false)
+                    set("status", TripStatus.REJECTED)
                 }) {
                     filter {
                         eq("id", riderRequest.id)
@@ -184,6 +187,7 @@ class DriverViewModel : ViewModel() {
                     .select() {
                         filter {
                             eq("driverEmail", email)
+                            neq("status", TripStatus.COMPLETED)
                         }
                     }
                     .decodeList<RiderRequest>()
@@ -209,7 +213,80 @@ class DriverViewModel : ViewModel() {
                         eq("driverEmail", driverEmail)
                     }
                 }
-                _driverState.value = DriverSate.Success("Location updated successfully")
+            } catch (e: Exception) {
+                Log.e("DriverViewModel", "Location update failed: ${e.message}")
+            }
+        }
+    }
+
+    fun acceptRequest(request: RiderRequest, driverEmail: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["riderRequest"].update({
+                    set("rejectedRide", false)
+                    set("acceptedRide", true)
+                    set("status", TripStatus.ACCEPTED)
+                }) {
+                    filter { eq("id", request.id) }
+                }
+                val driver = _currentDriver.value
+                val remaining = ((driver?.availableSeats ?: 4) - request.seatsRequested).coerceAtLeast(0)
+                supabaseClient.postgrest["driver_ride"].update({
+                    set("driverIsComing", true)
+                    set("availableSeats", remaining)
+                    set("isAvailable", remaining > 0)
+                }) {
+                    filter { eq("driverEmail", driverEmail) }
+                }
+                fetchCurrentDriver(driverEmail)
+                fetchRiderRequests(driverEmail)
+                _driverState.value = DriverSate.Success("Ride accepted")
+            } catch (e: Exception) {
+                _driverState.value = DriverSate.Error(mapErrorMessage(e.message))
+            }
+        }
+    }
+
+    fun startTrip(request: RiderRequest, driverEmail: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["riderRequest"].update({
+                    set("status", TripStatus.IN_PROGRESS)
+                    set("acceptedRide", true)
+                }) {
+                    filter { eq("id", request.id) }
+                }
+                updateIsOnTheWay(driverEmail)
+                fetchRiderRequests(driverEmail)
+                _driverState.value = DriverSate.Success("Trip started")
+            } catch (e: Exception) {
+                _driverState.value = DriverSate.Error(mapErrorMessage(e.message))
+            }
+        }
+    }
+
+    fun completeTrip(request: RiderRequest, driverEmail: String) {
+        viewModelScope.launch {
+            try {
+                supabaseClient.postgrest["riderRequest"].update({
+                    set("status", TripStatus.COMPLETED)
+                    set("acceptedRide", true)
+                }) {
+                    filter { eq("id", request.id) }
+                }
+                val driver = _currentDriver.value
+                val restored = ((driver?.availableSeats ?: 0) + request.seatsRequested)
+                    .coerceAtMost(driver?.maxSeats ?: 4)
+                supabaseClient.postgrest["driver_ride"].update({
+                    set("driverIsComing", false)
+                    set("availableSeats", restored)
+                    set("isAvailable", true)
+                }) {
+                    filter { eq("driverEmail", driverEmail) }
+                }
+                fetchCurrentDriver(driverEmail)
+                fetchRiderRequests(driverEmail)
+                _driverState.value = DriverSate.Success("Trip completed")
             } catch (e: Exception) {
                 _driverState.value = DriverSate.Error(mapErrorMessage(e.message))
             }

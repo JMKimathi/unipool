@@ -7,13 +7,16 @@ import com.example.unipool.auth.User
 import com.example.unipool.driver.data.Driver
 import com.example.unipool.rider.data.Rider
 import com.example.unipool.rider.data.RiderRequest
+import com.example.unipool.trip.DriverMatch
+import com.example.unipool.trip.GeoCoord
+import com.example.unipool.trip.MatchEngine
+import com.example.unipool.trip.RouteService
+import com.example.unipool.trip.TripStatus
 import com.example.unipool.utils.supabaseClient
-import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 
 
 class RiderViewModel : ViewModel() {
@@ -57,6 +60,21 @@ class RiderViewModel : ViewModel() {
 
     private val _selectedStar = MutableStateFlow(0)
     val selectedStar: MutableStateFlow<Int> get() = _selectedStar
+
+    private val _farePreview = MutableStateFlow<DriverMatch?>(null)
+    val farePreview: StateFlow<DriverMatch?> get() = _farePreview
+
+    private val _routePoints = MutableStateFlow<List<GeoCoord>>(emptyList())
+    val routePoints: StateFlow<List<GeoCoord>> get() = _routePoints
+
+    private val _destinationCoord = MutableStateFlow<GeoCoord?>(null)
+    val destinationCoord: StateFlow<GeoCoord?> get() = _destinationCoord
+
+    private val _bookingBusy = MutableStateFlow(false)
+    val bookingBusy: StateFlow<Boolean> get() = _bookingBusy
+
+    private val _previewError = MutableStateFlow<String?>(null)
+    val previewError: StateFlow<String?> get() = _previewError
 
 
     val onSelectedStarChange: (Int) -> Unit = {
@@ -137,7 +155,7 @@ class RiderViewModel : ViewModel() {
                     .select {
                         filter {
                             eq("riderEmail", email)
-                            eq("rejectedRide", false)
+                            neq("status", TripStatus.REJECTED)
                         }
                     }
                     .decodeList<RiderRequest>()
@@ -155,7 +173,7 @@ class RiderViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val response = supabaseClient
-                    .postgrest["ride"]
+                    .postgrest["driver_ride"]
                     .select {
                         filter { eq("id", rideId) }
                     }
@@ -184,11 +202,14 @@ class RiderViewModel : ViewModel() {
     }
 
     //Delete Ride Request
-    fun deleteRideRequest(driverEmail: String) {
+    fun deleteRideRequest(driverEmail: String, riderEmail: String) {
         viewModelScope.launch {
             try {
                 supabaseClient.postgrest["riderRequest"].delete {
-                    filter { eq("driverEmail", driverEmail) }
+                    filter {
+                        eq("driverEmail", driverEmail)
+                        eq("riderEmail", riderEmail)
+                    }
                 }
                 _rideState.value = RideState.Success("Ride request deleted successfully")
                 Log.e("DeleteRideRequest", "Ride request deleted successfully")
@@ -295,10 +316,7 @@ class RiderViewModel : ViewModel() {
                         eq("email", riderEmail)
                     }
                 }
-                _rideState.value = RideState.Success("Location updated successfully")
-                Log.e("JMK4ViewModel", "Location updated successfully")
             } catch (e: Exception) {
-                _rideState.value = RideState.Error(mapErrorMessage(e.message))
                 Log.e("JMK4ViewModel", "Error updating location: ${e.message}")
             }
         }
@@ -310,6 +328,94 @@ class RiderViewModel : ViewModel() {
         _riderEmail.value = rider.email
     }
 
+    fun clearPreview() {
+        _farePreview.value = null
+        _previewError.value = null
+    }
+
+    fun previewRide(driver: Driver, rider: Rider, destination: String) {
+        viewModelScope.launch {
+            _bookingBusy.value = true
+            _previewError.value = null
+            try {
+                val dest = RouteService.geocode(destination)
+                if (dest == null) {
+                    _previewError.value = "Could not find that destination. Try a clearer campus or town name."
+                    _farePreview.value = null
+                    return@launch
+                }
+                _destinationCoord.value = dest
+                val pickup = GeoCoord(rider.riderLatitude, rider.riderLongitude)
+                val match = MatchEngine.quoteForDriver(driver, pickup, dest, destination)
+                if (match == null) {
+                    _previewError.value = "No road route found. Try another destination."
+                    return@launch
+                }
+                _farePreview.value = match
+                _routePoints.value = match.routePoints
+            } catch (e: Exception) {
+                _previewError.value = mapErrorMessage(e.message)
+            } finally {
+                _bookingBusy.value = false
+            }
+        }
+    }
+
+    fun bookOptimizedRide(
+        rider: Rider,
+        selectedDriver: Driver,
+        destination: String,
+        availableDrivers: List<Driver>
+    ) {
+        viewModelScope.launch {
+            _bookingBusy.value = true
+            _previewError.value = null
+            try {
+                val dest = _destinationCoord.value ?: RouteService.geocode(destination)
+                if (dest == null) {
+                    _rideState.value = RideState.Error("Enter a destination we can find on the map.")
+                    return@launch
+                }
+                val pickup = GeoCoord(rider.riderLatitude, rider.riderLongitude)
+                val ranked = MatchEngine.rankDrivers(pickup, dest, destination, availableDrivers)
+                val match = ranked.firstOrNull()
+                    ?: MatchEngine.quoteForDriver(selectedDriver, pickup, dest, destination)
+                if (match == null) {
+                    _rideState.value = RideState.Error("No suitable student pool found nearby.")
+                    return@launch
+                }
+                val driver = availableDrivers.find { it.driverEmail == match.driverEmail } ?: selectedDriver
+                _farePreview.value = match
+                _routePoints.value = match.routePoints
+                _destinationCoord.value = dest
+                val request = RiderRequest(
+                    riderEmail = rider.email,
+                    riderPhoneNumber = rider.phoneNumber,
+                    driverEmail = driver.driverEmail,
+                    driverContact = driver.driverPhoneNumber,
+                    riderLatitude = pickup.latitude,
+                    riderLongitude = pickup.longitude,
+                    destLatitude = dest.latitude,
+                    destLongitude = dest.longitude,
+                    riderDestination = destination,
+                    estimatedFareKes = match.fare.totalKes,
+                    seatShareKes = match.fare.seatShareKes,
+                    distanceKm = match.tripDistanceKm,
+                    etaMinutes = match.pickupEtaMin,
+                    detourKm = match.detourKm,
+                    seatsRequested = 1,
+                    occupiedSeats = match.fare.occupiedSeats,
+                    status = TripStatus.PENDING
+                )
+                riderRequestRide(request)
+                viewMyRideRequest(rider.email)
+            } catch (e: Exception) {
+                _rideState.value = RideState.Error(mapErrorMessage(e.message))
+            } finally {
+                _bookingBusy.value = false
+            }
+        }
+    }
 
     private fun mapErrorMessage(message: String?): String {
         return when {

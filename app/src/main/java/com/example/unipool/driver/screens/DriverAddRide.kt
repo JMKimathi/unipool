@@ -144,7 +144,9 @@ fun DriverAddRideContent(
             carNumberPlate = carNumberPlate,
             driverName = driverName,
             driverPhoneNumber = driverPhoneNumber,
-            driverEmail = driverEmail
+            driverEmail = driverEmail,
+            maxSeats = 4,
+            availableSeats = 4
         )
         Button(
             onClick = {
@@ -164,7 +166,9 @@ fun DriverAddRideContent(
                         carNumberPlate = carNumberPlate,
                         driverName = driverName,
                         driverPhoneNumber = driverPhoneNumber,
-                        driverEmail = driverEmail
+                        driverEmail = driverEmail,
+                        maxSeats = 4,
+                        availableSeats = 4
                     )
                 } catch (e: NumberFormatException) {
                     Toast.makeText(
@@ -193,7 +197,7 @@ fun DriverAddRideContent(
             if (driverState is DriverSate.Loading) {
                 Text(text = "Creating Ride...")
             } else {
-                Text(text = "Ride")
+                Text(text = "Save driver profile")
             }
         }
 

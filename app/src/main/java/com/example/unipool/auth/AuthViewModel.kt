@@ -90,9 +90,7 @@ class AuthViewModel : ViewModel() {
                 _authUiState.value = AuthUiState.Success
             } catch (e: Exception) {
                 Log.e("AuthViewModel", "signUpUserWithEmailAndPassword failed", e)
-                _authUiState.value = AuthUiState.Error(
-                    mapErrorMessage(e.message ?: e.toString())
-                )
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e))
             }
         }
     }
@@ -107,7 +105,7 @@ class AuthViewModel : ViewModel() {
                 _authUiState.value = AuthUiState.Success
             } catch (e: Exception) {
                 Log.e("AuthViewModel", "signInUserWithEmailAndPassword failed", e)
-                _authUiState.value = AuthUiState.Error(mapErrorMessage(e.message ?: e.toString()))
+                _authUiState.value = AuthUiState.Error(mapErrorMessage(e))
             }
         }
     }
@@ -175,6 +173,14 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    private fun mapErrorMessage(error: Throwable): String {
+        val msg = generateSequence(error) { it.cause }
+            .mapNotNull { it.message }
+            .joinToString(" | ")
+            .ifBlank { "unknown error occurred" }
+        return mapErrorMessage(msg)
+    }
+
     private fun mapErrorMessage(message: String?): String {
         val msg = message ?: "unknown error occurred"
         return when {
@@ -182,7 +188,7 @@ class AuthViewModel : ViewModel() {
                     msg.contains("failed to connect", ignoreCase = true) ||
                     msg.contains("unable to resolve host", ignoreCase = true) ||
                     msg.contains("network is unreachable", ignoreCase = true) ->
-                "Network request failed. Check internet connection and Supabase URL/key."
+                "Could not reach Supabase (not a Wi‑Fi problem in the app). Rebuild and retry. If this is an emulator, use a device with internet or a Google Play emulator image."
 
             msg.contains("signup is disabled", ignoreCase = true) ->
                 "Email signup is disabled in Supabase Auth settings."

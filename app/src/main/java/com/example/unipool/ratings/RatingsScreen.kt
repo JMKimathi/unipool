@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.example.unipool.rider.domain.RiderViewModel
+import com.example.unipool.utils.supabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 
 @Composable
@@ -127,7 +129,10 @@ fun RateRideScreen(
                     scope.launch {
                         riderViewModel.rateDriver(updatedDriver)
                         if (singleDriver != null){
-                            riderViewModel.deleteRideRequest(driverEmail)
+                            riderViewModel.deleteRideRequest(
+                                driverEmail,
+                                supabaseClient.auth.currentUserOrNull()?.email.orEmpty()
+                            )
                         }
 
                     }
