@@ -11,15 +11,13 @@ object StudentFare {
     private const val CAMPUS_RADIUS_KM = 0.45
 
     private val campusKeywords = listOf(
-        "campus", "hostel", "university", "lecture", "college",
-        "uni", "gate", "stage", "dorm", "hall"
+        "strathmore", "madaraka", "campus", "hostel", "university"
     )
 
     data class CampusHub(val name: String, val latitude: Double, val longitude: Double)
 
     val hubs = listOf(
-        CampusHub("Main campus gate", -1.286389, 36.817223),
-        CampusHub("Town campus", -1.2833, 36.8219)
+        CampusHub("Strathmore University, Madaraka", -1.3097, 36.8125)
     )
 
     fun isCampusTrip(destination: String, dest: GeoCoord?, pickup: GeoCoord?): Boolean {
