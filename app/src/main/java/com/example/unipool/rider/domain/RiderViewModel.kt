@@ -432,6 +432,33 @@ class RiderViewModel : ViewModel() {
         }
     }
 
+    // The driver of the rider's accepted trip, refreshed as they move
+    private val _trackedDriver = MutableStateFlow<Driver?>(null)
+    val trackedDriver: StateFlow<Driver?> get() = _trackedDriver
+    private var trackedEmail: String? = null
+
+    fun trackDriver(driverEmail: String?) {
+        trackedEmail = driverEmail
+        if (driverEmail == null) {
+            _trackedDriver.value = null
+        } else {
+            refreshTrackedDriver()
+        }
+    }
+
+    private fun refreshTrackedDriver() {
+        val email = trackedEmail ?: return
+        viewModelScope.launch {
+            try {
+                _trackedDriver.value = supabaseClient.postgrest["driver_ride"]
+                    .select { filter { eq("driverEmail", email) } }
+                    .decodeSingleOrNull<Driver>()
+            } catch (e: Exception) {
+                Log.e("TrackDriver", e.message.toString())
+            }
+        }
+    }
+
     private var myRequestChannel: RealtimeChannel? = null
     private var ridesChannel: RealtimeChannel? = null
 
@@ -450,7 +477,10 @@ class RiderViewModel : ViewModel() {
             ridesChannel = viewModelScope.listenToTable(
                 channelName = "available-rides-$email",
                 tableName = "driver_ride"
-            ) { viewAvailableRides() }
+            ) {
+                viewAvailableRides()
+                refreshTrackedDriver()
+            }
         }
     }
 

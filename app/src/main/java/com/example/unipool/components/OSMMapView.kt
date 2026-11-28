@@ -26,6 +26,7 @@ fun OSMMapView(
     rides: List<Driver>,
     routePoints: List<GeoCoord> = emptyList(),
     destination: GeoCoord? = null,
+    trackedDriver: Driver? = null,
     onRideClick: (Driver) -> Unit
 ) {
     val context = LocalContext.current
@@ -90,6 +91,22 @@ fun OSMMapView(
                         onRideClick(driver)
                         true
                     }
+                }
+                mapView.overlays.add(marker)
+            }
+
+            trackedDriver?.let { driver ->
+                if (driver.driverLatitude == 0.0 && driver.driverLongitude == 0.0) return@let
+                val marker = Marker(mapView).apply {
+                    position = GeoPoint(driver.driverLatitude, driver.driverLongitude)
+                    title = "Your driver: ${driver.driverName}"
+                    snippet = "${driver.carColor} ${driver.carModel} • ${driver.carNumberPlate}"
+                    icon = ContextCompat.getDrawable(
+                        context,
+                        R.drawable.baseline_directions_car_filled_24
+                    )
+                    icon?.mutate()?.setTint(Color.parseColor("#2E7D32"))
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 }
                 mapView.overlays.add(marker)
             }

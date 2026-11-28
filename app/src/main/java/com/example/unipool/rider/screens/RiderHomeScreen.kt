@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
 import com.example.unipool.components.LocationNeeded
+import com.example.unipool.components.TripSafetyButtons
+import com.example.unipool.trip.GeoMath
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -12,10 +14,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Star
@@ -125,6 +129,14 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
     val previewError by riderViewModel.previewError.collectAsState()
     val activeRequest = myRequest.filterNotNull()
         .firstOrNull { it.status != TripStatus.COMPLETED && !it.rejectedRide }
+    val trackedDriver by riderViewModel.trackedDriver.collectAsState()
+    val trackingEmail = activeRequest
+        ?.takeIf { it.status == TripStatus.ACCEPTED || it.status == TripStatus.IN_PROGRESS }
+        ?.driverEmail
+
+    LaunchedEffect(trackingEmail) {
+        riderViewModel.trackDriver(trackingEmail)
+    }
 
     LaunchedEffect(riderEmail) {
         riderViewModel.viewAvailableRides()
@@ -158,6 +170,11 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                     }
                 },
                 actions = {
+                    IconButton(onClick = {
+                        navController.navigate(Routes.tripHistory(riderEmail, asDriver = false))
+                    }) {
+                        Icon(Icons.Default.History, contentDescription = "Trip history", tint = Color.White)
+                    }
                     FilledIconButton(
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Color(0xFFD32F2F),
@@ -202,10 +219,29 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                         Text("Your trip", style = MaterialTheme.typography.titleMedium)
                         HorizontalDivider(Modifier, DividerDefaults.Thickness, DividerDefaults.color)
                         Text("Status: ${TripStatus.label(request.status, request.rejectedRide)}")
+                        trackedDriver?.let { d ->
+                            if (request.status == TripStatus.ACCEPTED &&
+                                d.driverLatitude != 0.0 && request.riderLatitude != 0.0
+                            ) {
+                                val km = GeoMath.haversineKm(
+                                    d.driverLatitude, d.driverLongitude,
+                                    request.riderLatitude, request.riderLongitude
+                                )
+                                Text(
+                                    "${d.driverName} is ${"%.1f".format(km)} km away • about ${GeoMath.etaMinutes(km)} min",
+                                    color = Color(0xFF2E7D32)
+                                )
+                                Text("${d.carColor} ${d.carModel} • ${d.carNumberPlate}")
+                            }
+                        }
                         Text("To: ${request.riderDestination}")
                         Text("Pickup ETA: ${request.etaMinutes} min")
                         Text("Distance: ${"%.1f".format(request.distanceKm)} km")
                         Text("Your share: KES ${request.seatShareKes}  •  Full pool: KES ${request.estimatedFareKes}")
+                        if (request.status == TripStatus.ACCEPTED || request.status == TripStatus.IN_PROGRESS) {
+                            Spacer(Modifier.height(8.dp))
+                            TripSafetyButtons(request, trackedDriver)
+                        }
                     }
                 }
             }
@@ -219,7 +255,8 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
             OSMMapView(
                 modifier = Modifier.weight(1f),
                 mapLocation = mapLocation,
-                rides = listOfAvailableRides.value,
+                rides = if (trackedDriver != null) emptyList() else listOfAvailableRides.value,
+                trackedDriver = trackedDriver,
                 routePoints = routePoints,
                 destination = destinationCoord,
                 onRideClick = {
