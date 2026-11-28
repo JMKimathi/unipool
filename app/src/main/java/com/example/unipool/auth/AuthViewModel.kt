@@ -76,10 +76,19 @@ class AuthViewModel : ViewModel() {
         password: String,
         phoneNumber: String
     ) {
+        val cleanEmail = email.trim().lowercase()
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+            _authUiState.value = AuthUiState.Error("Enter a valid email address.")
+            return
+        }
+        PasswordPolicy.problem(password)?.let {
+            _authUiState.value = AuthUiState.Error(it)
+            return
+        }
         viewModelScope.launch {
             try {
                 supabaseClient.auth.signUpWith(Email) {
-                    this.email = email
+                    this.email = cleanEmail
                     this.password = password
 
                     // ✅ Store phone number in metadata

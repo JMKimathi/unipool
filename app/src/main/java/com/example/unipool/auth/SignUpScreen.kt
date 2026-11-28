@@ -92,7 +92,8 @@ fun SignUpContent(
             OutlinedTextField(
                 value = email,
                 onValueChange = { authViewModel.onEmailChange(it) },
-                label = { Text("Email") },
+                label = { Text("Strathmore email") },
+                placeholder = { Text("name@strathmore.edu") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

@@ -32,3 +32,24 @@ begin
     alter publication supabase_realtime add table public.driver_ride;
   end if;
 end $$;
+
+-- Only Strathmore emails can create accounts (the app checks too,
+-- but this stops sign-ups that skip the app).
+create or replace function public.only_strathmore_emails()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if lower(new.email) not like '%@strathmore.edu' then
+    raise exception 'Only @strathmore.edu emails can sign up';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists only_strathmore_emails on auth.users;
+create trigger only_strathmore_emails
+  before insert on auth.users
+  for each row execute function public.only_strathmore_emails();
