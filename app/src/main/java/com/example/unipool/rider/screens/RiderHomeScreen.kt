@@ -137,6 +137,7 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
         riderViewModel.viewAvailableRides()
         riderViewModel.viewMyRideRequest(riderEmail)
         riderViewModel.fetchCurrentRider(riderEmail)
+        riderViewModel.listenForUpdates(riderEmail)
     }
 
     LaunchedEffect(Unit) {

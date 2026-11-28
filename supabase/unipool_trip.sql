@@ -19,3 +19,16 @@ alter table if exists public.driver_ride add column if not exists "availableSeat
 update public.driver_ride
 set "maxSeats" = coalesce("maxSeats", 4),
     "availableSeats" = coalesce("availableSeats", 4);
+
+-- Live updates: let the app hear about changes to these tables.
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and tablename = 'riderRequest') then
+    alter publication supabase_realtime add table public."riderRequest";
+  end if;
+  if not exists (select 1 from pg_publication_tables
+                 where pubname = 'supabase_realtime' and tablename = 'driver_ride') then
+    alter publication supabase_realtime add table public.driver_ride;
+  end if;
+end $$;

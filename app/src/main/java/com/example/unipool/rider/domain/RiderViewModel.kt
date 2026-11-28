@@ -12,7 +12,10 @@ import com.example.unipool.trip.GeoCoord
 import com.example.unipool.trip.MatchEngine
 import com.example.unipool.trip.RouteService
 import com.example.unipool.trip.TripStatus
+import com.example.unipool.utils.listenToTable
+import com.example.unipool.utils.stopListening
 import com.example.unipool.utils.supabaseClient
+import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -415,6 +418,36 @@ class RiderViewModel : ViewModel() {
                 _bookingBusy.value = false
             }
         }
+    }
+
+    private var myRequestChannel: RealtimeChannel? = null
+    private var ridesChannel: RealtimeChannel? = null
+
+    // Request status and the list of available drivers update straight away
+    fun listenForUpdates(email: String) {
+        if (email.isBlank()) return
+        if (myRequestChannel == null) {
+            myRequestChannel = viewModelScope.listenToTable(
+                channelName = "rider-requests-$email",
+                tableName = "riderRequest",
+                column = "riderEmail",
+                value = email
+            ) { viewMyRideRequest(email) }
+        }
+        if (ridesChannel == null) {
+            ridesChannel = viewModelScope.listenToTable(
+                channelName = "available-rides-$email",
+                tableName = "driver_ride"
+            ) { viewAvailableRides() }
+        }
+    }
+
+    override fun onCleared() {
+        stopListening(myRequestChannel)
+        stopListening(ridesChannel)
+        myRequestChannel = null
+        ridesChannel = null
+        super.onCleared()
     }
 
     private fun mapErrorMessage(message: String?): String {

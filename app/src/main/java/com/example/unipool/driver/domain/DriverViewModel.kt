@@ -7,7 +7,10 @@ import com.example.unipool.auth.User
 import com.example.unipool.driver.data.Driver
 import com.example.unipool.rider.data.RiderRequest
 import com.example.unipool.trip.TripStatus
+import com.example.unipool.utils.listenToTable
+import com.example.unipool.utils.stopListening
 import com.example.unipool.utils.supabaseClient
+import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -300,6 +303,25 @@ class DriverViewModel : ViewModel() {
         _driverName.value = driver.driverName
         _driverEmail.value = driver.driverEmail
         _driverPhoneNumber.value = driver.driverPhoneNumber
+    }
+
+    private var requestsChannel: RealtimeChannel? = null
+
+    // New or changed requests for this driver show up straight away
+    fun listenForRiderRequests(email: String) {
+        if (requestsChannel != null || email.isBlank()) return
+        requestsChannel = viewModelScope.listenToTable(
+            channelName = "driver-requests-$email",
+            tableName = "riderRequest",
+            column = "driverEmail",
+            value = email
+        ) { fetchRiderRequests(email) }
+    }
+
+    override fun onCleared() {
+        stopListening(requestsChannel)
+        requestsChannel = null
+        super.onCleared()
     }
 
     private fun mapErrorMessage(message: String?): String {

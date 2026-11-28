@@ -96,6 +96,7 @@ fun DriverHomeScreen(navController: NavController) {
         if (driverEmail.isNotBlank()) {
             driverViewModel.fetchCurrentDriver(driverEmail)
             driverViewModel.fetchRiderRequests(driverEmail)
+            driverViewModel.listenForRiderRequests(driverEmail)
         }
     }
 
