@@ -3,6 +3,7 @@ package com.example.unipool.rider.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.widget.Toast
+import com.example.unipool.components.LocationNeeded
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -100,15 +101,7 @@ fun RiderHomeScreen(navController: NavController) {
         val riderViewModel: RiderViewModel = viewModel()
         RiderHomeScreenContent(navController, riderViewModel)
     } else {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("Location permission is required to view nearby rides.")
-        }
+        LocationNeeded(onAskAgain = { permissionLauncher.launch(permissions) })
     }
 }
 
@@ -215,6 +208,13 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                         Text("Your share: KES ${request.seatShareKes}  •  Full pool: KES ${request.estimatedFareKes}")
                     }
                 }
+            }
+            if (listOfAvailableRides.value.isEmpty() && activeRequest == null) {
+                Text(
+                    text = "No drivers online right now. This page updates by itself when one comes online.",
+                    color = Color.Gray,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
             }
             OSMMapView(
                 modifier = Modifier.weight(1f),
