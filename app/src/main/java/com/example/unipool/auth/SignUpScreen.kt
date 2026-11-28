@@ -24,6 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -58,6 +61,7 @@ fun SignUpContent(
     val email by authViewModel.email.collectAsState()
     val phoneNumber by authViewModel.phoneNumber.collectAsState()
     val password by authViewModel.password.collectAsState()
+    var confirmPassword by remember { mutableStateOf("") }
 
     LaunchedEffect(authUiState) {
         if (authUiState is AuthUiState.Success) {
@@ -92,8 +96,7 @@ fun SignUpContent(
             OutlinedTextField(
                 value = email,
                 onValueChange = { authViewModel.onEmailChange(it) },
-                label = { Text("Strathmore email") },
-                placeholder = { Text("name@strathmore.edu") },
+                label = { Text("Email") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -114,8 +117,37 @@ fun SignUpContent(
                 visualTransformation = PasswordVisualTransformation(),
                 modifier = Modifier.fillMaxWidth()
             )
+            if (password.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    PasswordPolicy.rules.forEach { rule ->
+                        val met = rule.isMet(password)
+                        Text(
+                            text = (if (met) "✓ " else "• ") + rule.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (met) Color(0xFF2E7D32) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = confirmPassword,
+                onValueChange = { confirmPassword = it },
+                label = { Text("Confirm password") },
+                singleLine = true,
+                isError = confirmPassword.isNotEmpty() && confirmPassword != password,
+                supportingText = {
+                    if (confirmPassword.isNotEmpty() && confirmPassword != password) {
+                        Text("Passwords don't match")
+                    }
+                },
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Button(
+                enabled = PasswordPolicy.isValid(password) && confirmPassword == password &&
+                        authUiState !is AuthUiState.Loading,
                 onClick = {
                     authViewModel.signUpUserWithEmailAndPassword(
                         email = email,
