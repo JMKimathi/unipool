@@ -334,7 +334,11 @@ class RiderViewModel : ViewModel() {
     fun clearPreview() {
         _farePreview.value = null
         _previewError.value = null
+        previewDestination = null
     }
+
+    // Destination text the current preview was worked out for
+    private var previewDestination: String? = null
 
     fun previewRide(driver: Driver, rider: Rider, destination: String) {
         viewModelScope.launch {
@@ -356,6 +360,7 @@ class RiderViewModel : ViewModel() {
                 }
                 _farePreview.value = match
                 _routePoints.value = match.routePoints
+                previewDestination = destination
             } catch (e: Exception) {
                 _previewError.value = mapErrorMessage(e.message)
             } finally {
@@ -374,20 +379,26 @@ class RiderViewModel : ViewModel() {
             _bookingBusy.value = true
             _previewError.value = null
             try {
-                val dest = _destinationCoord.value ?: RouteService.geocode(destination)
+                val samePreview = previewDestination == destination
+                val dest = (if (samePreview) _destinationCoord.value else null)
+                    ?: RouteService.geocode(destination)
                 if (dest == null) {
                     _rideState.value = RideState.Error("Enter a destination we can find on the map.")
                     return@launch
                 }
                 val pickup = GeoCoord(rider.riderLatitude, rider.riderLongitude)
-                val ranked = MatchEngine.rankDrivers(pickup, dest, destination, availableDrivers)
-                val match = ranked.firstOrNull()
-                    ?: MatchEngine.quoteForDriver(selectedDriver, pickup, dest, destination)
+                // Book the driver the rider picked, at the price they were shown
+                val previewed = _farePreview.value
+                val match = if (samePreview && previewed?.driverEmail == selectedDriver.driverEmail) {
+                    previewed
+                } else {
+                    MatchEngine.quoteForDriver(selectedDriver, pickup, dest, destination)
+                }
                 if (match == null) {
-                    _rideState.value = RideState.Error("No suitable student pool found nearby.")
+                    _rideState.value = RideState.Error("No road route found to that destination.")
                     return@launch
                 }
-                val driver = availableDrivers.find { it.driverEmail == match.driverEmail } ?: selectedDriver
+                val driver = selectedDriver
                 _farePreview.value = match
                 _routePoints.value = match.routePoints
                 _destinationCoord.value = dest
