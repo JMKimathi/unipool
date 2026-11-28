@@ -22,6 +22,10 @@ object Routes {
     const val DRIVER_RATING_PATTERN = "driver_rating_screen/{driverEmail}"
     const val DRIVER_RATING = "driver_rating_screen"
 
+    const val TRIP_HISTORY_PATTERN = "trip_history/{email}/{role}"
+
+    fun tripHistory(email: String, asDriver: Boolean) =
+        "trip_history/$email/${if (asDriver) "driver" else "rider"}"
     fun roleSelection(email: String) = "$ROLE_SELECTION/$email"
     fun otpAlias(email: String) = "otp_screen/$email"
     fun profile(email: String) = "$PROFILE/$email"

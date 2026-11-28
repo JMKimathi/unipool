@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Person
@@ -128,6 +129,11 @@ fun DriverHomeScreen(navController: NavController) {
                 }
             },
             actions = {
+                IconButton(onClick = {
+                    navController.navigate(Routes.tripHistory(driverEmail, asDriver = true))
+                }) {
+                    Icon(Icons.Default.History, contentDescription = "Trip history")
+                }
                 IconButton(onClick = {
                     scope.launch {
                         driverViewModel.updateIsAvailable(driverEmail, true)

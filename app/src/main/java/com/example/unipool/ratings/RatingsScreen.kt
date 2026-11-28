@@ -1,5 +1,6 @@
 package com.example.unipool.ratings
 
+import androidx.compose.material3.MaterialTheme
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,13 +47,13 @@ fun RateRideScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Spacer(modifier = Modifier.height(16.dp))
-        Text("Rate Ride", fontSize = 18.sp, color = Color.Black)
+        Text("Rate Ride", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
         Spacer(modifier = Modifier.height(24.dp))
 
         Row(
@@ -62,7 +63,7 @@ fun RateRideScreen(
             Icon(
                 Icons.Default.DirectionsCar,
                 contentDescription = "Car Icon",
-                tint = Color.Black,
+                tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
                     .size(100.dp)
                     .padding(8.dp)
@@ -70,13 +71,13 @@ fun RateRideScreen(
             Spacer(modifier = Modifier.width(8.dp))
             Column(
                 modifier = Modifier
-                    .background(Color(0xFFF0F0F0))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("Driver: ${singleDriver?.driverEmail}", fontSize = 14.sp, color = Color.Black)
-                Text("Car Model: ${singleDriver?.carModel}", fontSize = 14.sp, color = Color.Black)
-                Text("Car Color: ${singleDriver?.carColor}", fontSize = 14.sp, color = Color.Black)
+                Text("Driver: ${singleDriver?.driverEmail}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text("Car Model: ${singleDriver?.carModel}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                Text("Car Color: ${singleDriver?.carColor}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             }
         }
 
@@ -86,11 +87,11 @@ fun RateRideScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
-                .background(Color(0xFFF5F5F5)),
+                .background(MaterialTheme.colorScheme.surfaceVariant),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("Rate how your trip was out of five.", fontSize = 14.sp, color = Color.Black)
+            Text("Rate how your trip was out of five.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(

@@ -1,5 +1,6 @@
 package com.example.unipool.profile
 
+import androidx.compose.material3.MaterialTheme
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -102,7 +103,7 @@ fun Profile(navController: NavController, email: String) {
             Box(
                 modifier = Modifier
                     .size(100.dp)
-                    .background(Color(0xFFE0E0E0), shape = CircleShape),
+                    .background(MaterialTheme.colorScheme.surfaceVariant, shape = CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(

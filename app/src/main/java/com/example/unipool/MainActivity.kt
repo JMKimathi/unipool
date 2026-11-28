@@ -6,6 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,6 +23,7 @@ import com.example.unipool.auth.SignUpScreen
 import com.example.unipool.driver.screens.DriverAddRide
 import com.example.unipool.driver.screens.DriverHomeScreen
 import com.example.unipool.driver.screens.DriverUpdateRide
+import com.example.unipool.history.TripHistoryScreen
 import com.example.unipool.navigation.Routes
 import com.example.unipool.profile.Profile
 import com.example.unipool.ratings.RateRideScreen
@@ -34,6 +38,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            // Follows the phone's light/dark setting; brand colours instead of wallpaper colours
+            UnipoolTheme(dynamicColor = false) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val navController = rememberNavController()
             NavHost(navController = navController, startDestination = Routes.SPLASH) {
                 composable(Routes.SIGN_UP) {
@@ -79,6 +86,13 @@ class MainActivity : ComponentActivity() {
                 composable(Routes.CUSTOMER_UPDATE){
                     UpdateRide(navController)
                 }
+                composable(Routes.TRIP_HISTORY_PATTERN) { backStackEntry ->
+                    val email = backStackEntry.arguments?.getString("email") ?: ""
+                    val asDriver = backStackEntry.arguments?.getString("role") == "driver"
+                    TripHistoryScreen(navController, email, asDriver)
+                }
+            }
+            }
             }
         }
     }
