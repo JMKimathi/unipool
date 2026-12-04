@@ -1,22 +1,34 @@
 package com.example.unipool.trip
 
 import android.util.Log
+import com.example.unipool.BuildConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.net.URLEncoder
 
+// Address search and driving routes from Google Maps Platform.
+// Needs the Geocoding API and Routes API enabled for MAPS_API_KEY.
 object RouteService {
     private const val TAG = "RouteService"
-    private const val USER_AGENT = "UnipoolStudentRides/1.0"
+    private val apiKey get() = BuildConfig.MAPS_API_KEY
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -30,20 +42,22 @@ object RouteService {
 
     suspend fun geocode(query: String): GeoCoord? {
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return null
+        if (trimmed.isEmpty() || apiKey.isBlank()) return null
         return try {
             val encoded = URLEncoder.encode(trimmed, Charsets.UTF_8.name())
-            val url =
-                "https://nominatim.openstreetmap.org/search?q=$encoded&format=json&limit=1&countrycodes=ke"
-            val body = client.get(url) {
-                header("User-Agent", USER_AGENT)
-            }.bodyAsText()
-            val array = json.parseToJsonElement(body).jsonArray
-            if (array.isEmpty()) return null
-            val first = array.first().jsonObject
+            val url = "https://maps.googleapis.com/maps/api/geocode/json" +
+                    "?address=$encoded&components=country:KE&key=$apiKey"
+            val root = json.parseToJsonElement(client.get(url).bodyAsText()).jsonObject
+            val status = root["status"]?.jsonPrimitive?.content
+            if (status != "OK") {
+                Log.e(TAG, "geocode status $status: ${root["error_message"]}")
+                return null
+            }
+            val location = root["results"]!!.jsonArray.first().jsonObject["geometry"]!!
+                .jsonObject["location"]!!.jsonObject
             GeoCoord(
-                latitude = first["lat"]!!.jsonPrimitive.double,
-                longitude = first["lon"]!!.jsonPrimitive.double
+                latitude = location["lat"]!!.jsonPrimitive.double,
+                longitude = location["lng"]!!.jsonPrimitive.double
             )
         } catch (e: Exception) {
             Log.e(TAG, "geocode failed", e)
@@ -53,39 +67,61 @@ object RouteService {
 
     suspend fun route(waypoints: List<GeoCoord>): RouteEstimate? {
         if (waypoints.size < 2) return null
-        val osrm = fetchOsrm(waypoints)
-        if (osrm != null) return osrm
-        return fallbackRoute(waypoints)
+        return fetchGoogleRoute(waypoints) ?: fallbackRoute(waypoints)
     }
 
-    private suspend fun fetchOsrm(waypoints: List<GeoCoord>): RouteEstimate? {
+    private fun waypoint(point: GeoCoord): JsonObject = buildJsonObject {
+        put("location", buildJsonObject {
+            put("latLng", buildJsonObject {
+                put("latitude", point.latitude)
+                put("longitude", point.longitude)
+            })
+        })
+    }
+
+    private suspend fun fetchGoogleRoute(waypoints: List<GeoCoord>): RouteEstimate? {
+        if (apiKey.isBlank()) return null
         return try {
-            val path = waypoints.joinToString(";") { "${it.longitude},${it.latitude}" }
-            val url =
-                "https://router.project-osrm.org/route/v1/driving/$path?overview=full&geometries=geojson"
-            val body = client.get(url) {
-                header("User-Agent", USER_AGENT)
-            }.bodyAsText()
-            val root = json.parseToJsonElement(body).jsonObject
-            if (root["code"]?.jsonPrimitive?.content != "Ok") return null
-            val route = root["routes"]!!.jsonArray.first().jsonObject
-            val meters = route["distance"]!!.jsonPrimitive.double
-            val seconds = route["duration"]!!.jsonPrimitive.double
-            val coords = route["geometry"]!!.jsonObject["coordinates"]!!.jsonArray
-            val points = coords.map { pair ->
-                val lonLat = pair.jsonArray
-                GeoCoord(
-                    latitude = lonLat[1].jsonPrimitive.double,
-                    longitude = lonLat[0].jsonPrimitive.double
-                )
+            val body = buildJsonObject {
+                put("origin", waypoint(waypoints.first()))
+                put("destination", waypoint(waypoints.last()))
+                if (waypoints.size > 2) {
+                    put("intermediates", buildJsonArray {
+                        waypoints.subList(1, waypoints.lastIndex).forEach { add(waypoint(it)) }
+                    })
+                }
+                put("travelMode", "DRIVE")
+                put("routingPreference", "TRAFFIC_AWARE")
             }
+            val response = client.post("https://routes.googleapis.com/directions/v2:computeRoutes") {
+                header("X-Goog-Api-Key", apiKey)
+                header(
+                    "X-Goog-FieldMask",
+                    "routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline"
+                )
+                contentType(ContentType.Application.Json)
+                setBody(body.toString())
+            }.bodyAsText()
+            val root = json.parseToJsonElement(response).jsonObject
+            val routes = root["routes"]?.jsonArray
+            if (routes.isNullOrEmpty()) {
+                Log.e(TAG, "Routes API returned no route: $response")
+                return null
+            }
+            val route = routes.first().jsonObject
+            val meters = route["distanceMeters"]?.jsonPrimitive?.int ?: 0
+            // Duration comes back like "754s"
+            val seconds = route["duration"]?.jsonPrimitive?.content
+                ?.removeSuffix("s")?.toDoubleOrNull() ?: 0.0
+            val encoded = route["polyline"]?.jsonObject?.get("encodedPolyline")
+                ?.jsonPrimitive?.content.orEmpty()
             RouteEstimate(
                 distanceKm = meters / 1000.0,
                 durationMin = (seconds / 60.0).toInt().coerceAtLeast(1),
-                points = points
+                points = Polyline.decode(encoded).ifEmpty { waypoints }
             )
         } catch (e: Exception) {
-            Log.e(TAG, "OSRM failed, using fallback", e)
+            Log.e(TAG, "Routes API failed, using straight-line estimate", e)
             null
         }
     }
