@@ -27,6 +27,8 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", "\"${localProps.getProperty("SUPABASE_URL", "")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${localProps.getProperty("SUPABASE_KEY", "")}\"")
+        buildConfigField("String", "MAPS_API_KEY", "\"${localProps.getProperty("MAPS_API_KEY", "")}\"")
+        manifestPlaceholders["MAPS_API_KEY"] = localProps.getProperty("MAPS_API_KEY", "")
     }
 
     buildTypes {
@@ -93,8 +95,8 @@ dependencies {
     implementation("io.github.jan-tennert.supabase:storage-kt")
     implementation("io.github.jan-tennert.supabase:functions-kt")
 
-    //open street map
-    implementation("org.osmdroid:osmdroid-android:6.1.20")
+    // Google Maps for Compose (brings in the Maps SDK)
+    implementation("com.google.maps.android:maps-compose:6.12.0")
 //location
     implementation("com.google.android.gms:play-services-location:21.3.0")
 }

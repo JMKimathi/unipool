@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import com.example.unipool.components.LocationNeeded
 import com.example.unipool.components.TripSafetyButtons
+import com.example.unipool.trip.GeoCoord
 import com.example.unipool.trip.GeoMath
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,7 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.example.unipool.components.OSMMapView
+import com.example.unipool.components.RideMap
 import com.example.unipool.driver.data.Driver
 import com.example.unipool.navigation.Routes
 import com.example.unipool.rider.data.Rider
@@ -73,7 +74,6 @@ import com.example.unipool.utils.supabaseClient
 import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.osmdroid.util.GeoPoint
 import kotlin.math.roundToInt
 
 @Composable
@@ -114,7 +114,7 @@ fun RiderHomeScreen(navController: NavController) {
 fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderViewModel) {
     val riderState = riderViewModel.rideState.collectAsState()
     val listOfAvailableRides = riderViewModel.listOfAvailableRides.collectAsState()
-    var mapLocation by remember { mutableStateOf<GeoPoint?>(null) }
+    var mapLocation by remember { mutableStateOf<GeoCoord?>(null) }
     var selectedRide by remember { mutableStateOf<Driver?>(null) }
     val myRequest by riderViewModel.myRequest.collectAsState()
     val context = LocalContext.current
@@ -149,7 +149,7 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
         while (true) {
             val location = LocationUtils.getCurrentLocation(context)
             location?.let {
-                mapLocation = GeoPoint(it.latitude, it.longitude)
+                mapLocation = GeoCoord(it.latitude, it.longitude)
                 if (riderEmail.isNotBlank()) {
                     riderViewModel.updateRiderLocation(it.latitude, it.longitude, riderEmail)
                 }
@@ -252,9 +252,9 @@ fun RiderHomeScreenContent(navController: NavController, riderViewModel: RiderVi
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
-            OSMMapView(
+            RideMap(
                 modifier = Modifier.weight(1f),
-                mapLocation = mapLocation,
+                myLocation = mapLocation,
                 rides = if (trackedDriver != null) emptyList() else listOfAvailableRides.value,
                 trackedDriver = trackedDriver,
                 routePoints = routePoints,
