@@ -3,6 +3,8 @@ package com.example.unipool.auth
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -76,6 +78,7 @@ fun SignUpContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -145,10 +148,20 @@ fun SignUpContent(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(16.dp))
+            if (authUiState is AuthUiState.Error) {
+                Text(
+                    text = (authUiState as AuthUiState.Error).message,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                )
+            }
             Button(
-                enabled = PasswordPolicy.isValid(password) && confirmPassword == password &&
-                        authUiState !is AuthUiState.Loading,
+                enabled = authUiState !is AuthUiState.Loading,
                 onClick = {
+                    if (confirmPassword != password) {
+                        authViewModel.showError("Passwords don't match.")
+                        return@Button
+                    }
                     authViewModel.signUpUserWithEmailAndPassword(
                         email = email,
                         password = password,
@@ -180,17 +193,6 @@ fun SignUpContent(
                 TextButton(onClick = { navController.navigate(Routes.LOGIN) }) {
                     Text(text = "Sign In")
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            when (authUiState) {
-                is AuthUiState.Error -> {
-                    Text(
-                        text = (authUiState as AuthUiState.Error).message,
-                        color = Color.Red.copy(.7f)
-                    )
-                }
-
-                else -> {}
             }
         }
     }

@@ -51,6 +51,10 @@ class AuthViewModel : ViewModel() {
         _phoneNumber.value = newPhoneNumber
     }
 
+    fun showError(message: String) {
+        _authUiState.value = AuthUiState.Error(message)
+    }
+
     val onOtpChange: (String) -> Unit = { newOtp ->
         _otp.value = newOtp
     }
@@ -85,6 +89,7 @@ class AuthViewModel : ViewModel() {
             _authUiState.value = AuthUiState.Error(it)
             return
         }
+        _authUiState.value = AuthUiState.Loading
         viewModelScope.launch {
             try {
                 supabaseClient.auth.signUpWith(Email) {
@@ -105,10 +110,15 @@ class AuthViewModel : ViewModel() {
     }
     //sign in user with email and password
     fun signInUserWithEmailAndPassword(email: String, password: String) {
+        if (email.isBlank() || password.isBlank()) {
+            _authUiState.value = AuthUiState.Error("Enter your email and password.")
+            return
+        }
+        _authUiState.value = AuthUiState.Loading
         viewModelScope.launch {
             try {
                 supabaseClient.auth.signInWith(Email) {
-                    this.email = email
+                    this.email = email.trim()
                     this.password = password
                 }
                 _authUiState.value = AuthUiState.Success
@@ -208,6 +218,9 @@ class AuthViewModel : ViewModel() {
 
             msg.contains("user already registered", ignoreCase = true) ->
                 "This email is already registered. Please sign in."
+
+            msg.contains("email not confirmed", ignoreCase = true) ->
+                "Confirm your email first. Check your inbox for the link from Supabase."
 
             msg.contains("invalid login credentials", ignoreCase = true) ->
                 "Invalid email or password."

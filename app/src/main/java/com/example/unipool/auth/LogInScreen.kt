@@ -1,6 +1,8 @@
 package com.example.unipool.auth
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -70,6 +72,7 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -105,6 +108,13 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
             )
             Spacer(modifier = Modifier.height(16.dp))
 
+            if (authUiState is AuthUiState.Error) {
+                Text(
+                    text = (authUiState as AuthUiState.Error).message,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
+                )
+            }
             Button(
                 onClick = {
                     // Testing mode: Strathmore-only email restriction is temporarily disabled.
@@ -135,17 +145,6 @@ fun LogInContent(authViewModel: AuthViewModel, navController: NavController) {
                 TextButton(onClick = { navController.navigate(Routes.SIGN_UP) }) {
                     Text(text = "Sign Up")
                 }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            when (authUiState) {
-                is AuthUiState.Error -> {
-                    Text(
-                        text = (authUiState as AuthUiState.Error).message,
-                        color = Color.Red.copy(.7f)
-                    )
-                }
-
-                else -> {}
             }
         }
     }
